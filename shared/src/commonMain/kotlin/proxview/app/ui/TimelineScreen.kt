@@ -151,8 +151,11 @@ private fun Chart(state: AppState, span: TimeSpan, iso: Boolean, emv: Boolean, s
                 var way = Offset.Zero
                 var moving = false
                 var fingers = 1
+                var lastMove = down.uptimeMillis
+                var end = lastMove
                 while (true) {
                     val event = awaitPointerEvent()
+                    end = event.changes.firstOrNull()?.uptimeMillis ?: end
                     val pressed = event.changes.filter { it.pressed }
                     if (pressed.isEmpty()) break
                     fingers = maxOf(fingers, pressed.size)
@@ -169,12 +172,16 @@ private fun Chart(state: AppState, span: TimeSpan, iso: Boolean, emv: Boolean, s
                     val centre = event.calculateCentroid(useCurrent = false)
                     val z = if (zoom != 1f && zoom > 0f && centre.isSpecified) s.zoom(1.0 / zoom, s.from + centre.x * perPixel) else s
                     showNow(z.move(-event.calculatePan().x * (z.length / size.width)))
-                    if (pressed.size == 1) velocity.addPosition(pressed[0].uptimeMillis, pressed[0].position)
+                    if (pressed.size == 1 && pressed[0].positionChanged()) {
+                        lastMove = pressed[0].uptimeMillis
+                        velocity.addPosition(lastMove, pressed[0].position)
+                    }
                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                 }
                 if (!moving) {
                     tap(down.position, size.width.toFloat(), size.height.toFloat(), density, state, current())
-                } else if (fingers == 1) {
+                } else if (fingers == 1 && end - lastMove < 50) {
+                    // a finger that stood still before it went up is no flick
                     val speed = velocity.calculateVelocity().x
                     if (abs(speed) > 100f) fling = scope.launch {
                         var before = 0f
