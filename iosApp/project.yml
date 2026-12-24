@@ -1,0 +1,55 @@
+name: ProxView
+options:
+  bundleIdPrefix: io.github.jaloonz
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  ProxView:
+    type: application
+    platform: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.jaloonz.proxview
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        ARCHS: arm64
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "Shared"]
+        FRAMEWORK_SEARCH_PATHS: ["$(inherited)", "$(SRCROOT)/../shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"]
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: ProxView
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        LSRequiresIPhoneOS: true
+        CADisableMinimumFrameDurationOnPhone: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSBluetoothAlwaysUsageDescription: ProxView connects to your Proxmark over Bluetooth.
+        NSLocalNetworkUsageDescription: ProxView connects to your Proxmark over Wi-Fi.
+        UIBackgroundModes: [bluetooth-central]
+        # the captures in the Files app, and traces that come over AirDrop
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Proxmark trace
+            LSHandlerRank: Owner
+            CFBundleTypeRole: Viewer
+            LSItemContentTypes: [io.github.jaloonz.proxview.trace]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: io.github.jaloonz.proxview.trace
+            UTTypeDescription: Proxmark trace
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [trace]
+    sources:
+      - Sources
+    preBuildScripts:
+      - name: Kotlin framework
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew :shared:embedAndSignAppleFrameworkForXcode

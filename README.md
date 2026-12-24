@@ -1,2 +1,37 @@
-# proxview
-Proxmark UI with Live Trace and export.
+# ProxView
+
+Live HF captures of a Proxmark 5 on Windows, Linux, Android and iOS: what reader and card say while they say it, with APDUs, a
+timeline against the time limits of ISO/IEC 14443 and EMV, and export.
+
+It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, B and FeliCa sniffer that sends live frames, branch
+[`pm5-sniff-live-wireless`](https://github.com/JaLooNz/proxmark3/tree/pm5-sniff-live-wireless).
+
+**State: tested with simulated devices and signals only, not with a real Proxmark 5 yet.**
+
+| | USB | Bluetooth LE | Wi-Fi | Share |
+|---|---|---|---|---|
+| Windows | yes | yes, experimental library | yes | QR code, save |
+| Linux | yes | yes, experimental library | yes | QR code, save |
+| Android 8 or later | yes, with an OTG cable | yes | yes | AirDrop on phones with a Quick Share that supports it, other apps, QR code |
+| iOS 15 or later | not possible, iOS gives apps no USB serial devices | yes | yes | AirDrop, share sheet |
+
+- **Frames**: type, name, CRC, parity, times. Polling without an answer is counted in one line. Filter by bytes, name, type or side.
+- **APDUs**: out of the blocks, chained ones put together, with TLV objects and status words. Card numbers are masked unless you ask for them.
+- **Timeline**: a bar for each frame and each APDU, reader above, card below. Boxes show when the next frame was allowed to start. Tap
+  a bar to go to it. Zoom with two fingers or the wheel.
+- **Files**: each capture is written to a `.trace` file as it comes. The desktop client reads it with `trace load`. Export as frame
+  list (CSV), text or a JSON object a line.
+- **QR code**: a page in your local network for phones that AirDrop does not reach, there until you close the code.
+
+## Get it
+
+[Releases](https://github.com/JaLooNz/proxview/releases) and, for each commit, the artifacts of the
+[builds](https://github.com/JaLooNz/proxview/actions). The iOS file is not signed: a tool like AltStore or Sideloadly signs it with your Apple ID,
+or build it with Xcode. On Linux your user has to be in the group `dialout` for USB.
+
+- [How it is put together, and what comes next](docs/ARCHITECTURE.md)
+- [Building it](docs/BUILDING.md)
+
+Listen only to cards and readers that are yours or that you may test. Captures hold everything that was sent, card numbers as well.
+
+GPL-3.0-or-later, see [LICENSE.txt](LICENSE.txt). Formats and rules come from the Proxmark3 project.
