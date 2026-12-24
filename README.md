@@ -25,6 +25,10 @@ It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, 
   a bar to go to it. Zoom with two fingers or the wheel.
 - **Files**: each capture is written to a `.trace` file as it comes. The desktop client reads it with `trace load`. Export as frame
   list (CSV), text or a JSON object a line.
+- **Recording**: by button, or by itself as soon as the device is connected; it then connects again when the link breaks. The start time is in the
+  name, `hf-20261224-120000.trace`.
+- **Transactions**: a file for each card besides the whole recording, `hf-20261224-120000-001-120342.trace`, cut when the card is gone or after a
+  pause that you choose. *Cut* does it afterwards.
 - **Sessions**: save a capture with a note, the log and the place where you are, `.pvsession`. Opening it brings all of that back, on
   any of the four systems.
 - **Folder**: captures and sessions go to the folder of the app or to one of the device that you choose, on Android an SD card as well.

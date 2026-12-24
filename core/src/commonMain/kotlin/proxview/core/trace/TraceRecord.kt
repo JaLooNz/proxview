@@ -11,7 +11,17 @@ class TraceRecord(
     val response: Boolean,
     val data: ByteArray,
     val parity: ByteArray,
-)
+) {
+    /** The bytes of the device again */
+    fun write(): ByteArray {
+        val field = data.size or if (response) 0x8000 else 0
+        val head = byteArrayOf(
+            start.toByte(), (start shr 8).toByte(), (start shr 16).toByte(), (start shr 24).toByte(),
+            duration.toByte(), (duration shr 8).toByte(), field.toByte(), (field shr 8).toByte(),
+        )
+        return head + data + parity
+    }
+}
 
 /** Takes trace records apart, in pieces of any size. Keeps count of the time over the wraps of the device's 32 bits. */
 class TraceParser {

@@ -110,7 +110,7 @@ private fun StatusBar(state: AppState) {
                 if (state.title.isNotEmpty()) {
                     val m = state.model
                     Text(
-                        "${m.frames} frames, ${state.apdus.size} APDUs, ${m.crcErrors} CRC errors, ${m.limitsBroken} outside time limits",
+                        "${m.frames} frames, ${state.apdus.size} APDUs, ${m.crcErrors} CRC errors, ${m.limitsBroken} outside time limits" + if (state.transactions > 0) ", ${state.transactions} transactions" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -131,7 +131,10 @@ private fun StatusBar(state: AppState) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.deviceState == DeviceState.READY) CheckRow("FeliCa as well", state.felica, state::chooseFelica)
                 Spacer(Modifier.weight(1f))
-                if (state.title.isNotEmpty()) SaveSession(state)
+                if (state.title.isNotEmpty()) {
+                    TextButton(onClick = { state.cutNow() }) { Text("Cut") }
+                    SaveSession(state)
+                }
             }
         }
         if (state.sessionNote.isNotEmpty()) Text(state.sessionNote, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)

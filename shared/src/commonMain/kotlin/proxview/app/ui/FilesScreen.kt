@@ -41,6 +41,7 @@ fun FilesScreen(state: AppState) {
             Text("Every capture is saved while it runs.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             if (state.platform.canPick) OutlinedButton(onClick = { state.pickFile() }) { Text("Open a file") }
         }
+        if (!state.sniffing) RecordingOptions(state)
         Folders(state)
         HorizontalDivider()
         if (state.files.isEmpty()) Text("No captures in this folder", Modifier.padding(12.dp))

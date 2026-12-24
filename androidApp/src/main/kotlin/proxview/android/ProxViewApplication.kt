@@ -30,9 +30,18 @@ class ProxViewApplication : Application() {
     val platform by lazy { AndroidPlatform(this, ::service) }
     val state by lazy { AppState(platform, CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
 
+    private var serviceRuns = false
+
+    // Android starts none while the app is in the background, so it keeps the one that runs
     private fun service(running: Boolean) {
+        if (running == serviceRuns) return
+        serviceRuns = running
         val intent = Intent(this, CaptureService::class.java)
-        if (running) startForegroundService(intent) else stopService(intent)
+        if (running) {
+            runCatching { startForegroundService(intent) }.onFailure { serviceRuns = false }
+        } else {
+            stopService(intent)
+        }
     }
 }
 

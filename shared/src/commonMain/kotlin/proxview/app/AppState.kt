@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import proxview.core.device.CaptureListener
 import proxview.core.device.DeviceState
@@ -16,11 +17,13 @@ import proxview.core.live.ApduRow
 import proxview.core.live.CaptureModel
 import proxview.core.live.Row
 import proxview.core.live.TimeSpan
+import proxview.core.live.Timeline
 import proxview.core.log.CaptureFile
 import proxview.core.log.Export
 import proxview.core.log.ExportFormat
 import proxview.core.log.Session
 import proxview.core.log.StoredCapture
+import proxview.core.log.TransactionSplitter
 import proxview.core.share.OpenShare
 import proxview.core.share.SharedFile
 import proxview.core.share.Sharer
@@ -64,6 +67,27 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         private set
     var felica by mutableStateOf(platform.setting("felica") != "false")
         private set
+
+    /** Starts by itself once connected, and connects again after the link broke */
+    var automatic by mutableStateOf(platform.setting("automatic") == "true")
+        private set
+
+    /** A file for each transaction, besides the whole capture */
+    var cut by mutableStateOf(platform.setting("cut") == "true")
+        private set
+    var cutPause by mutableStateOf(platform.setting("cutPause")?.toIntOrNull() ?: 1000)
+        private set
+    var transactions by mutableStateOf(0)
+        private set
+    var reconnecting by mutableStateOf(false)
+        private set
+    private var link: Pair<LinkProvider, DeviceRef>? = null
+
+    /** Where to connect again, null when the user ended it */
+    private var again: Pair<LinkProvider, DeviceRef>? = null
+    private var retry: Job? = null
+    private var splitter: TransactionSplitter? = null
+    private var part: CaptureFile? = null
     var error by mutableStateOf<String?>(null)
     private var stateJob: Job? = null
     private var file: CaptureFile? = null
@@ -122,10 +146,15 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     // ---------------------------------------------------------------- device
 
     fun connect(provider: LinkProvider, ref: DeviceRef): Job = launch {
-        if (client != null) return@launch
+        endRetry()
+        open(provider, ref)
+    }
+
+    private suspend fun open(provider: LinkProvider, ref: DeviceRef) {
+        if (client != null) return
         if (!platform.permit(provider.kind)) {
             fail("${provider.kind.label} needs your permission")
-            return@launch
+            return
         }
         device = ref
         deviceState = DeviceState.CONNECTING
@@ -145,26 +174,78 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         c.connect()
         note("Connected to ${ref.name} over ${ref.kind.label}")
         if (ref.kind == LinkKind.WIFI) platform.putSetting("wifi", ref.id)
+        link = provider to ref
+        if (automatic) begin(c)
+    }
+
+    /** The link broke, not by the user: try again until it is there or the user has enough. */
+    private fun startRetry() {
+        val (provider, ref) = again ?: return
+        if (!automatic || retry?.isActive == true) return
+        reconnecting = true
+        note("Connecting again to ${ref.name}")
+        retry = scope.launch {
+            while (client == null) {
+                delay(3000)
+                try {
+                    open(provider, ref)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // it is not there yet
+                    if (client?.state?.value == DeviceState.CLOSED) disconnected()
+                }
+            }
+            reconnecting = false
+        }
+    }
+
+    private fun endRetry() {
+        again = null
+        retry?.cancel()
+        retry = null
+        reconnecting = false
+        if (!sniffing) platform.captureRunning(false)
+    }
+
+    fun chooseAutomatic(on: Boolean) {
+        automatic = on
+        platform.putSetting("automatic", on.toString())
+        if (!on) endRetry()
+    }
+
+    fun chooseCut(on: Boolean, pauseMs: Int = cutPause) {
+        cut = on
+        cutPause = pauseMs
+        platform.putSetting("cut", on.toString())
+        platform.putSetting("cutPause", pauseMs.toString())
     }
 
     private fun disconnected() {
-        if (client != null || device != null) note("Disconnected")
+        if ((client != null || device != null) && !reconnecting) note("Disconnected")
         client = null
         device = null
         deviceState = DeviceState.CLOSED
         stateJob?.cancel()
+        startRetry()
     }
 
-    fun disconnect(): Job = launch { client?.close() }
+    fun disconnect(): Job = launch {
+        endRetry()
+        client?.close()
+    }
 
     fun chooseFelica(on: Boolean) {
         felica = on
         platform.putSetting("felica", on.toString())
     }
 
-    fun start(): Job = launch {
-        val c = client ?: return@launch
-        val name = "hf-${platform.store.stamp()}.trace"
+    fun start(): Job = launch { client?.let { begin(it) } }
+
+    private suspend fun begin(c: SnifferClient) {
+        again = link
+        val stamp = platform.store.stamp()
+        val name = "hf-$stamp.trace"
         clear(name)
         file = try {
             platform.store.create(name)
@@ -176,6 +257,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             note("The device folder cannot be written, the capture goes to the app folder: ${e.message}", true)
             platform.store.create(name)
         }
+        splitter = if (cut) TransactionSplitter(cutPause) else null
         lostFrames = 0
         lostPackets = 0
         signal = SignalState()
@@ -185,7 +267,10 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         c.start(felica, this)
     }
 
-    fun stop(): Job = launch { client?.stop() }
+    fun stop(): Job = launch {
+        endRetry()
+        client?.stop()
+    }
 
     override fun records(records: ByteArray) {
         // the file first
@@ -196,7 +281,45 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             model.note("The file cannot be written any more: ${e.message}", true)
         }
         model.add(records)
+        splitter?.let { s ->
+            try {
+                // the time of day next to the number: hf-20260101-120000-001-120342.trace
+                write(s.add(records)) { "${title.removeSuffix(".trace")}-${number(it)}-${platform.store.stamp().substringAfter('-')}.trace" }
+            } catch (e: Exception) {
+                splitter = null
+                model.note("The transactions cannot be written any more: ${e.message}", true)
+            }
+        }
         version++
+    }
+
+    private fun number(n: Int) = n.toString().padStart(3, '0')
+
+    private fun write(events: List<TransactionSplitter.Event>, name: (Int) -> String) {
+        for (e in events) when (e) {
+            is TransactionSplitter.Event.Begin -> {
+                part = platform.store.create(name(e.number))
+                transactions = e.number
+            }
+            is TransactionSplitter.Event.Data -> part?.append(e.records)
+            is TransactionSplitter.Event.End -> {
+                part?.close()
+                note("Transaction ${e.number}: ${part?.name}, ${e.frames} frames, ${Timeline.length((e.end - e.start).toDouble())}")
+                part = null
+            }
+        }
+    }
+
+    /** The capture that is open, afterwards. */
+    fun cutNow(): Job = launch {
+        if (sniffing || title.isEmpty()) return@launch
+        val stored = platform.store.read(title)
+        val s = TransactionSplitter(cutPause)
+        val base = title.substringBeforeLast('.')
+        transactions = 0
+        write(s.add(Session.read(stored)?.trace ?: stored) + listOfNotNull(s.finish())) { "$base-${number(it)}.trace" }
+        refreshFiles()
+        if (transactions == 0) fail("No card answered in this capture") else tab = Tab.FILES
     }
 
     override fun message(text: String) = note(text)
@@ -224,9 +347,13 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         version++
         file?.close()
         file = null
-        platform.captureRunning(false)
+        splitter?.finish()?.let { write(listOf(it)) { "" } }
+        splitter = null
+        // nobody has to press a button when it goes on by itself, and Android must not end the app meanwhile
+        val goesOn = automatic && again != null && client?.state?.value != DeviceState.READY
+        if (!goesOn) platform.captureRunning(false)
         note("Capture ended, ${model.frames} frames" + if (lostFrames + lostPackets > 0) ", $lostFrames frames and $lostPackets packets lost" else "")
-        if (error != null) fail(error)
+        if (error != null) if (goesOn) note(error, true) else fail(error)
         // nothing came, so there is nothing to keep
         if (model.frames == 0 && title.isNotEmpty()) {
             runCatching { platform.store.delete(title) }
@@ -243,6 +370,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         model = CaptureModel(rows, apdus, showCardNumbers = showCardNumbers)
         title = name
         sessionNote = ""
+        transactions = 0
         span = null
         selectedFrame = null
         selectedApdu = null

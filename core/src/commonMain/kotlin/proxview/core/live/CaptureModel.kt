@@ -6,12 +6,11 @@ import proxview.core.apdu.ApduDecoder
 import proxview.core.apdu.ApduText
 import proxview.core.timing.TimingRules
 import proxview.core.timing.TimingWindow
-import proxview.core.trace.CardType
 import proxview.core.trace.CrcState
 import proxview.core.trace.Frame
 import proxview.core.trace.FrameDecoder
 import proxview.core.trace.TraceParser
-import proxview.core.trace.u8
+import proxview.core.trace.isPoll
 
 /** A line of the live view. */
 sealed interface Row {
@@ -84,7 +83,7 @@ class CaptureModel(
             apduBars += Timeline.apduBar(row)
         }
 
-        if (isPoll(f, held != null || polls != null)) {
+        if (f.isPoll(held != null || polls != null)) {
             countHeld()
             held = f to limits
             return
@@ -134,14 +133,5 @@ class CaptureModel(
         if (old > 0) apdus.subList(0, old).clear()
         frameBars.subList(0, frameBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
         apduBars.subList(0, apduBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
-    }
-
-    private companion object {
-        /** What a reader sends over and over while there is no card. HLTA is the end of a session too: only after others */
-        fun isPoll(f: Frame, afterPoll: Boolean) = !f.response && when (f.type) {
-            CardType.F -> f.data.u8(3) == 0
-            else -> f.name in setOf("REQA", "WUPA", "REQB", "WUPB", "VASUP-A", "VASUP-B") || (afterPoll && f.name == "HLTA") ||
-                (f.data.size == 5 && f.data.u8(0) == FrameDecoder.REQB)          // with a wrong CRC as well
-        }
     }
 }

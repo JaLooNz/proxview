@@ -15,7 +15,7 @@ import proxview.core.trace.Crc
 import proxview.core.trace.unhex
 
 /** Writes trace records with the times a real session has. */
-private class Session {
+internal class Session {
     var out = ByteArray(0)
     var t = 0L
 
@@ -36,14 +36,20 @@ private class Session {
         t += duration
     }
 
+    fun poll(hex: String, gap: Int) = frame(false, hex, gap, crc = false, short = true)
+
+    fun open(gap: Int) {
+        poll("52", gap)
+        frame(true, "0400", 1236, crc = false)
+    }
+
     fun reader(hex: String, gap: Int = 9000) = frame(false, hex, gap)
     fun card(hex: String, gap: Int = 9 * 128 + 84 + 20 * 128) = frame(true, hex, gap)
 }
 
 class ModelTest {
     private fun session() = Session().apply {
-        frame(false, "52", 0, crc = false, short = true)
-        frame(true, "0400", 1236, crc = false)
+        open(0)
         reader("E080", 9000)
         card("0578809002")
         reader("0200A404000E325041592E5359532E444446303100")

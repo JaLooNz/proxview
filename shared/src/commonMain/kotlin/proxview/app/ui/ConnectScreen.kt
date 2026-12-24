@@ -40,6 +40,14 @@ fun ConnectScreen(state: AppState) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Connect to a Proxmark 5", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth())
+        if (state.reconnecting) {
+            Card(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("The link broke. Connecting again until it is back.", Modifier.weight(1f))
+                    OutlinedButton(onClick = { state.disconnect() }) { Text("Stop") }
+                }
+            }
+        }
         for (p in state.platform.links) {
             Card(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,6 +59,12 @@ fun ConnectScreen(state: AppState) {
                         else -> SearchPart(state, p, automatic = p.kind == LinkKind.USB)
                     }
                 }
+            }
+        }
+        Card(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Recording", fontWeight = FontWeight.SemiBold)
+                RecordingOptions(state)
             }
         }
         Text(

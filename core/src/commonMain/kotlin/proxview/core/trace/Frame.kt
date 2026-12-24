@@ -30,6 +30,15 @@ class Frame(
     }
 }
 
+/** What a reader sends over and over while there is no card. HLTA is the end of a session too: only after others. */
+internal fun Frame.isPoll(afterPoll: Boolean) = !response && when (type) {
+    CardType.F -> data.u8(3) == 0
+    else -> name in POLLS || (afterPoll && name == "HLTA") ||
+        (data.size == 5 && data.u8(0) == FrameDecoder.REQB)          // with a wrong CRC as well
+}
+
+private val POLLS = setOf("REQA", "WUPA", "REQB", "WUPB", "VASUP-A", "VASUP-B")
+
 /**
  * Finds out type, name and CRC of the frames. The device writes no type into the trace of its combined sniffer, but
  * it logs one type at a time, starting with a polling command: this follows the reader. Same rules as `trace export`

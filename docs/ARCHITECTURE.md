@@ -27,7 +27,7 @@ All of it is in `core/src/commonMain`, a program without a user interface can us
 | APDU | `ApduAssembler`, `ApduDecoder`, `Tlv` | blocks to APDUs, commands, status words, TLV |
 | Timing | `TimingRules`, `TimingWindow` | when a frame was allowed to start, for ISO/IEC 14443 and EMV |
 | Live view | `CaptureModel`, `Timeline` | rows for lists, bars for the timeline, what is visible, what was tapped |
-| Logging | `CaptureStore`, `CaptureFile`, `Session`, `Export` | the file that grows with the capture, sessions, CSV, text, JSON lines |
+| Logging | `CaptureStore`, `CaptureFile`, `Session`, `TransactionSplitter`, `Export` | the file that grows with the capture, sessions, CSV, text, JSON lines |
 | Sharing | `Sharer`, `SharePage`, `QrCode` | AirDrop and others behind one interface, the page in the local network |
 
 Rules for it:
@@ -56,6 +56,13 @@ A `.pvsession` file is a line `ProxView session 1`, lines of `key=value`, an emp
 
 The device folder: a directory on Windows and Linux, the storage access framework on Android, a security-scoped bookmark on iOS. If it
 cannot be written when a capture starts, the capture goes to the app folder and the log says so.
+
+## Transactions
+
+`TransactionSplitter` works on the time stamps of the device, live and on files alike. A transaction begins with the command that a card
+answers first, polling before it is left out. It ends after a pause, 1 s if nothing else is chosen, or when the same polling command came
+three times without an answer to anything. A reader that polls for other types in between, as EMV asks for, does not cut it.
+The times in the files stay those of the whole recording.
 
 ## Time limits
 

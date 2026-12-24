@@ -46,6 +46,11 @@ class ReferenceTest {
     }
 
     @Test
+    fun recordsWrittenAgain() {
+        assertContentEquals(trace, TraceParser().parse(trace).fold(ByteArray(0)) { a, r -> a + r.write() })
+    }
+
+    @Test
     fun otherFormats() {
         val n = Export.frames(trace).size
         assertEquals(n, Export.convert(trace, ExportFormat.JSON).decodeToString().trim().lines().size)

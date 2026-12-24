@@ -30,6 +30,7 @@ import proxview.core.log.ExportFormat
 import proxview.core.log.StoredCapture
 import proxview.core.share.Sharer
 import proxview.core.transport.DeviceRef
+import proxview.core.transport.LinkException
 import proxview.core.transport.LinkKind
 import proxview.core.transport.LinkProvider
 import proxview.core.transport.Transport
@@ -40,11 +41,19 @@ private fun sample(name: String) = File("../core/src/jvmTest/resources/$name").r
 private class PlayedDevice : Transport, LinkProvider {
     override val kind = LinkKind.USB
     override val device = DeviceRef(LinkKind.USB, "test", "Test device", "USB")
-    private val out = Channel<ByteArray>(Channel.UNLIMITED)
-    override val incoming: Flow<ByteArray> = out.receiveAsFlow()
+    private var out = Channel<ByteArray>(Channel.UNLIMITED)
+    override val incoming: Flow<ByteArray> get() = out.receiveAsFlow()
+    var wire = sample("session.wire")
+
+    fun breakDown() {
+        out.close(LinkException("out of range"))
+    }
+
     override fun devices() = flowOf(listOf(device))
     override fun open(device: DeviceRef): Transport = this
-    override suspend fun open() {}
+    override suspend fun open() {
+        out = Channel(Channel.UNLIMITED)
+    }
     override suspend fun close() {
         out.close()
     }
@@ -57,10 +66,19 @@ private class PlayedDevice : Transport, LinkProvider {
     override suspend fun write(data: ByteArray) {
         when (val cmd = data[6].toInt() and 0xFF or (data[7].toInt() and 0xFF shl 8)) {
             0x0112 -> reply(cmd, sample("capabilities.bin"))
-            0x1424 -> out.trySend(sample("session.wire"))
+            0x1424 -> out.trySend(wire)
             0x0118 -> reply(0x1424)
         }
     }
+}
+
+/** A live packet with these records. */
+private fun live(records: ByteArray): ByteArray {
+    val head = ByteArray(20)
+    head[18] = records.size.toByte()
+    head[19] = (records.size shr 8).toByte()
+    val n = (head.size + records.size) or 0x8000
+    return "PM3b".encodeToByteArray() + byteArrayOf(n.toByte(), (n shr 8).toByte(), 0, 0, 0x25, 0x14) + head + records + "b3".encodeToByteArray()
 }
 
 private class MemoryStore : CaptureStore {
@@ -162,6 +180,33 @@ class AppTest {
             state.closeShare()
         }
         waitForIdle()
+    }
+
+    /** Records without a button, cuts, and connects again after the link broke. */
+    @Test
+    fun automaticRecording() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val platform = TestPlatform()
+        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        setContent { App(state) }
+        state.chooseAutomatic(true)
+        state.chooseCut(true, 1000)
+        picture("11-automatic")
+        val link = platform.links[0] as PlayedDevice
+        link.wire = live(ApduSample.trace())
+        onNodeWithText("Test device").performClick()
+        waitUntil(timeoutMillis = 5000) { state.transactions == 1 }
+        val files = platform.store.files
+        val part = files.keys.single { "-001-" in it }
+        assertEquals(ApduSample.trace().toList(), files[part]!!.toList())
+
+        link.breakDown()
+        waitUntil(timeoutMillis = 5000) { state.reconnecting }
+        assertEquals(null, state.error)
+        waitUntil(timeoutMillis = 15000) { state.deviceState == DeviceState.SNIFFING }
+        state.disconnect()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.CLOSED }
+        waitForIdle()
+        assertEquals(false, state.reconnecting)
     }
 
     @Test

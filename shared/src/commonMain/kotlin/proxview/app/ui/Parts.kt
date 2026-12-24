@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -33,6 +35,24 @@ fun CheckRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.clickable(role = Role.Checkbox) { onChange(!on) }.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(on, onCheckedChange = onChange)
         Text(label)
+    }
+}
+
+/** Every recording has its start time in its name, automatic or not. */
+@Composable
+fun RecordingOptions(state: AppState) {
+    Column {
+        CheckRow("Start by itself when connected", state.automatic, state::chooseAutomatic)
+        if (state.automatic) Text("It also connects again when the link breaks.", Modifier.padding(start = 48.dp), style = MaterialTheme.typography.bodySmall)
+        CheckRow("Cut into transactions", state.cut) { state.chooseCut(it) }
+        if (state.cut) {
+            Text("A file for each card, besides the whole recording. A transaction ends when the card is gone or after a pause of", Modifier.padding(start = 48.dp), style = MaterialTheme.typography.bodySmall)
+            Row(Modifier.padding(start = 40.dp)) {
+                for (ms in listOf(300, 1000, 3000, 10000)) {
+                    FilterChip(state.cutPause == ms, onClick = { state.chooseCut(true, ms) }, label = { Text("${ms / 1000.0} s".replace(".0 ", " ")) }, modifier = Modifier.padding(horizontal = 4.dp))
+                }
+            }
+        }
     }
 }
 
