@@ -159,10 +159,13 @@ private fun Chart(state: AppState, span: TimeSpan, iso: Boolean, emv: Boolean, s
                     val pressed = event.changes.filter { it.pressed }
                     if (pressed.isEmpty()) break
                     fingers = maxOf(fingers, pressed.size)
-                    way += event.calculatePan()
+                    var pan = event.calculatePan()
+                    way += pan
                     if (!moving) {
                         if (pressed.size == 1 && abs(way.x) < viewConfiguration.touchSlop) continue
                         moving = true
+                        // what it took to tell a drag from a tap counts as well
+                        pan = way
                         state.span = now
                         state.follow = false
                     }
@@ -171,7 +174,7 @@ private fun Chart(state: AppState, span: TimeSpan, iso: Boolean, emv: Boolean, s
                     val zoom = event.calculateZoom()
                     val centre = event.calculateCentroid(useCurrent = false)
                     val z = if (zoom != 1f && zoom > 0f && centre.isSpecified) s.zoom(1.0 / zoom, s.from + centre.x * perPixel) else s
-                    showNow(z.move(-event.calculatePan().x * (z.length / size.width)))
+                    showNow(z.move(-pan.x * (z.length / size.width)))
                     if (pressed.size == 1 && pressed[0].positionChanged()) {
                         lastMove = pressed[0].uptimeMillis
                         velocity.addPosition(lastMove, pressed[0].position)
