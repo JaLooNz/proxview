@@ -39,6 +39,7 @@ class FrameTextTest {
             t.map { it.title },
         )
         assertTrue("UID of 7 bytes" in t[1].details)
+        assertTrue(t[12].details.any { it.startsWith("P1 P2 00 00: offset 0") }, "${t[12].details}")
         assertTrue("UID begins with 041122" in t[3].details)
         assertTrue("The UID goes on at the next level" in t[5].details)
         assertTrue(t[7].details.any { "takes RATS" in it })

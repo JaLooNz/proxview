@@ -161,7 +161,7 @@ fun ApdusScreen(state: AppState) {
                 timeline = it
                 state.platform.putSetting("apduTimeline", it.toString())
             }
-            CheckRow("Show card numbers and PINs", state.showCardNumbers, state::chooseCardNumbers)
+            CheckRow("Card numbers, PINs", state.showCardNumbers, state::chooseCardNumbers)
         }
         if (timeline && state.apdus.isNotEmpty()) ApduTimeline(state)
         if (state.apdus.isEmpty()) Text("No APDUs. They come with ISO/IEC 14443-4 cards, after RATS or ATTRIB.", Modifier.padding(16.dp))

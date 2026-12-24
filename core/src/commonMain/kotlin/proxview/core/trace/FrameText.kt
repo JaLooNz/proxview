@@ -88,7 +88,10 @@ class FrameReader {
         if (place == null) return n
         out += "Block number ${pcb and 1}" + if (place.last) "" else ", more follows"
         if (place.offset > 0) out += "Goes on at byte ${place.offset} of the APDU"
-        if (apdu != null && text != null) return "$n: ${text.title}"
+        if (apdu != null && text != null) {
+            if (!f.response) out += text.details.filter { l -> HEADER.any(l::startsWith) }
+            return "$n: ${text.title}"
+        }
         val name = if (f.response) "part of a response" else ApduDecoder.commandName(place.soFar)?.let { "$it, part" } ?: "part of a command"
         return "$n: $name"
     }
@@ -199,6 +202,7 @@ class FrameReader {
     }
 
     private companion object {
+        val HEADER = listOf("Class ", "P1 ", "P2 ")
         val POLLS = setOf("REQA", "WUPA", "REQB", "WUPB")
         val SIZES = intArrayOf(16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096)
     }
