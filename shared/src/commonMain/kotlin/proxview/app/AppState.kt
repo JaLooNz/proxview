@@ -398,12 +398,24 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         jump++
     }
 
+    /** A tap in the list opens a row, and the timeline goes there as well. */
     fun toggleFrame(key: Int) {
         selectedFrame = if (selectedFrame == key) null else key
+        if (selectedFrame != null) (rows.firstOrNull { it.key == key } as? Row.FrameRow)?.let { focus(it.frame.start, it.frame.end) }
     }
 
     fun toggleApdu(key: Int) {
         selectedApdu = if (selectedApdu == key) null else key
+        if (selectedApdu != null) apdus.firstOrNull { it.key == key }?.let { focus(it.apdu.start, it.apdu.end) }
+    }
+
+    /** Brings a time to the middle of the timeline. The zoom stays unless it does not fit. */
+    private fun focus(from: Long, to: Long) {
+        val needed = (to - from) * 1.2
+        val length = maxOf(span?.length ?: maxOf(needed * 4, 20_000 * TimeSpan.PERIODS_PER_US), needed)
+        val middle = (from + to) / 2.0
+        follow = false
+        span = TimeSpan(middle - length / 2, middle + length / 2)
     }
 
     fun goToFramesOf(row: ApduRow) {

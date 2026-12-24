@@ -2,6 +2,7 @@ package proxview.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -147,7 +149,15 @@ fun ApdusScreen(state: AppState) {
     val list = rememberLazyListState()
     Scrolling(state, list, state.apdus.size) { state.apdus.indexOfFirst { it.key == state.selectedApdu } }
     Column(Modifier.fillMaxSize()) {
-        CheckRow("Show card numbers", state.showCardNumbers, state::chooseCardNumbers)
+        var timeline by remember { mutableStateOf(state.platform.setting("apduTimeline") != "false") }
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            CheckRow("Timeline", timeline) {
+                timeline = it
+                state.platform.putSetting("apduTimeline", it.toString())
+            }
+            CheckRow("Show card numbers", state.showCardNumbers, state::chooseCardNumbers)
+        }
+        if (timeline && state.apdus.isNotEmpty()) ApduTimeline(state)
         if (state.apdus.isEmpty()) Text("No APDUs. They come with ISO/IEC 14443-4 cards, after RATS or ATTRIB.", Modifier.padding(16.dp))
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             items(state.apdus, key = { it.key }) { ApduItem(state, it) }

@@ -21,6 +21,7 @@ It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, 
 
 - **Frames**: type, name, CRC, parity, times. Polling without an answer is counted in one line. Filter by bytes, name, type or side.
 - **APDUs**: out of the blocks, chained ones put together, with TLV objects and status words. Card numbers are masked unless you ask for them.
+  A small timeline above the list goes to the APDU that you tap, and the list to the bar that you tap.
 - **Timeline**: a bar for each frame and each APDU, reader above, card below. Boxes show when the next frame was allowed to start. Tap
   a bar to go to it. Drag to move, zoom with two fingers or the wheel, drag
   the strip below to go anywhere in the capture.

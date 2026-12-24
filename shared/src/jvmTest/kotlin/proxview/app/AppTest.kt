@@ -317,6 +317,40 @@ class AppTest {
         picture("12-timeline-overview")
     }
 
+    /** The list moves the timeline above it, the timeline moves the list. */
+    @Test
+    fun apduListAndTimelineGoTogether() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
+        state.importFile("apdus.trace", ApduSample.trace())
+        state.tab = Tab.APDUS
+        setContent { App(state) }
+        for (i in listOf(2, 5)) {
+            val a = state.apdus[i]
+            onNodeWithText(a.text.title).performClick()
+            waitForIdle()
+            assertEquals(a.key, state.selectedApdu)
+            assertEquals((a.apdu.start + a.apdu.end) / 2.0, state.span!!.let { (it.from + it.to) / 2 }, 1.0)
+        }
+        assertEquals(Tab.APDUS, state.tab)
+        picture("13-apdu-list-timeline")
+
+        // the zoom stays when the next one is tapped
+        val length = 100_000.0
+        state.span = TimeSpan(0.0, length)
+        onNodeWithText(state.apdus[1].text.title).performClick()
+        waitForIdle()
+        assertEquals(length, state.span!!.length, 1.0)
+
+        // a tap on the bar in the middle of the reader's lane
+        val first = state.apdus[0].apdu
+        state.showInTimeline(first.start, first.end)
+        state.tab = Tab.APDUS
+        waitForIdle()
+        onNodeWithTag("apdu-timeline").performTouchInput { click(Offset(centerX, 28f + 25f)) }
+        waitForIdle()
+        assertEquals(state.apdus[0].key, state.selectedApdu)
+    }
+
     /** Taps the bar of an APDU, that has to lead to it in the list. */
     @Test
     fun barLeadsToTheApdu() = runDesktopComposeUiTest(width = 900, height = 700) {
