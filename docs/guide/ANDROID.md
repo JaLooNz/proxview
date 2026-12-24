@@ -38,7 +38,7 @@ ground, and an APDU in it a colour for each part. Tap a frame for what it says, 
 
 ## APDUs
 
-Blocks put together to commands and responses. The small timeline goes to the one that you tap. Card numbers are masked unless you tick *Show card numbers*.
+Blocks put together to commands and responses. The small timeline goes to the one that you tap. Card numbers and PINs are masked unless you tick *Show card numbers and PINs*.
 The raw bytes under Frames and in shared files always have them.
 
 | APDUs | Tap a command: CLA, INS, P1, P2, Lc, data, Le | Tap a response: its data, the status |

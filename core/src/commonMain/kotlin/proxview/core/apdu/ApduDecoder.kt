@@ -10,11 +10,13 @@ import proxview.core.trace.u8
 class ApduText(val title: String, val details: List<String>, val error: Boolean = false, val hidden: List<IntRange> = emptyList())
 
 /**
- * ISO/IEC 7816-4 commands, status words and the TLV objects in them. A response is read with its command, so give it
+ * Commands with their parameters (see Command), status words, the TLV objects in them and the values that a card asks for. A response is read with its command, so give it
  * them in order. Card numbers in the text are masked unless `showCardNumbers`; the frames themselves are left alone.
  */
 class ApduDecoder(var showCardNumbers: Boolean = false) {
-    private var command: ByteArray? = null
+    private var command: Command? = null
+    private val lists = HashMap<Int, List<Pair<Int, Int>>>()
+    private var cryptograms = 0
     private val hidden = ArrayList<IntRange>()
 
     fun decode(a: Apdu): ApduText {
@@ -24,26 +26,85 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
     }
 
     private fun command(d: ByteArray): ApduText {
-        command = d
+        command = null
         if (d.size < 4) return ApduText("Command, ${d.size} bytes", listOf(d.hex()))
-        val ins = d.u8(1)
-        val p1 = d.u8(2)
-        val p2 = d.u8(3)
         val body = body(d)
+        val at = if (d.size > 7 && d.u8(4) == 0) 7 else 5
+        val c = Command(d, body)
+        command = c
+        val ins = d.u8(1)
         val details = ArrayList<String>()
-        details += "CLA %s  INS %s  P1 %s  P2 %s".fill(d.hex(from = 0, to = 1), d.hex(from = 1, to = 2), d.hex(from = 2, to = 3), d.hex(from = 3, to = 4))
-        var title = name(d.u8(0), ins)
-        when (ins) {
-            0xA4 -> if (body.isNotEmpty()) title += " " + (if (p1 == 4) aid(body) else body.hex(""))
-            0xB0, 0xD6 -> title += if (p1 and 0x80 != 0) " file ${p1 and 0x1F}, offset $p2" else " offset ${p1 shl 8 or p2}"
-            0xB2, 0xDC -> title += " $p1, file ${p2 ushr 3}"
-            0xCA, 0xCB -> title += " " + d.hex("", 2, 4) + TagNames.of(p1 shl 8 or p2).let { if (it.isEmpty()) "" else " ($it)" }
+        details += "CLA ${d.hex("", 0, 1)}  INS ${d.hex("", 1, 2)}  P1 ${d.hex("", 2, 3)}  P2 ${d.hex("", 3, 4)}"
+        details += c.details
+        var title = c.title
+        if (c.name == "SELECT") {
+            lists.clear()
+            cryptograms = 0
+            if (d.u8(2) == 4 && body.isNotEmpty() && !c.secure) title += " " + aid(body)
         }
         if (body.isNotEmpty()) {
-            details += "Data, ${body.size} bytes: ${body.hex()}"
-            if (ins != 0xA4) tree(body, details, if (d.u8(4) == 0) 7 else 5)
+            // a PIN is as private as a card number
+            val pin = c.name in PASSWORDS && !c.secure && !showCardNumbers
+            if (pin) hidden += at until at + body.size
+            details += "Data, ${body.size} bytes: " + if (pin) "(hidden)" else body.hex()
+            if (!pin && c.name != "SELECT" && !list(c, body, at, details)) tree(body, details, at, c.objects)
         }
+        if (c.name == "GENERATE AC") cryptograms++
         return ApduText(title, details)
+    }
+
+    /** The values that the card asked for in one of its lists: they stand one after the other, without tags. */
+    private fun list(c: Command, body: ByteArray, at: Int, out: MutableList<String>): Boolean {
+        val tag = when (c.name) {
+            "GET PROCESSING OPTIONS" -> 0x9F38
+            "GENERATE AC" -> if (cryptograms == 0) 0x8C else 0x8D
+            "INTERNAL AUTHENTICATE" -> 0x9F49
+            "COMPUTE CRYPTOGRAPHIC CHECKSUM" -> 0x9F69
+            "RECOVER AC" -> 0x9F51
+            else -> return false
+        }
+        if (c.secure) return false
+        val list = lists[tag] ?: return false
+        var p = 0
+        var end = body.size
+        if (tag == 0x9F38) {
+            val t = Tlv.parse(body)?.singleOrNull()?.takeIf { it.tag == 0x83 } ?: return false
+            p = t.offset
+            end = p + t.value.size
+        }
+        // data of the storage can stand behind it
+        val total = list.sumOf { it.second }
+        if (total == 0 || end - p < total || (tag != 0x8C && end - p != total)) return false
+        out += "As the card asked for (${TagNames.of(tag)}):"
+        for ((t, n) in list) {
+            show(Tlv(t, body.copyOfRange(p, p + n), emptyList(), p), "  ", out, at)
+            p += n
+        }
+        if (p < end) out += "  Further data: ${body.hex(from = p, to = end)}"
+        return true
+    }
+
+    /** Tags and lengths */
+    private fun objectList(d: ByteArray): List<Pair<Int, Int>>? {
+        val out = ArrayList<Pair<Int, Int>>()
+        var p = 0
+        while (p < d.size) {
+            var tag = d.u8(p++)
+            if (tag and 0x1F == 0x1F) do {
+                if (p >= d.size || tag > 0xFFFF) return null
+                tag = tag shl 8 or d.u8(p)
+            } while (d.u8(p++) and 0x80 != 0)
+            if (p >= d.size) return null
+            out += tag to d.u8(p++)
+        }
+        return out
+    }
+
+    private fun keepLists(objects: List<Tlv>) {
+        for (t in objects) {
+            if (t.tag in LISTS) objectList(t.value)?.let { lists[t.tag] = it }
+            keepLists(t.children)
+        }
     }
 
     /** The data field, short or extended length. */
@@ -64,17 +125,58 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
         val (text, ok) = status(sw)
         val details = ArrayList<String>()
         if (body.isNotEmpty()) {
-            if (!tree(body, details)) details += "Data, ${body.size} bytes: ${body.hex()}"
+            if (c?.secure != true) Tlv.parse(body)?.let(::keepLists)
+            if (c == null || !answer(c, body, details)) if (!tree(body, details, 0, c?.objects == true)) details += "Data, ${body.size} bytes: ${body.hex()}"
         }
-        if (c != null && c.size >= 4) details.add(0, "Answer to ${name(c.u8(0), c.u8(1))}")
+        if (c != null) details.add(0, "Answer to ${c.title}")
         val size = if (body.isEmpty()) "" else ", ${body.size} bytes"
         return ApduText("${d.hex("", d.size - 2)} $text$size", details, !ok)
     }
 
-    private fun tree(d: ByteArray, out: MutableList<String>, base: Int = 0): Boolean {
+    /** Answers without tags, or with one around all of it. */
+    private fun answer(c: Command, d: ByteArray, out: MutableList<String>): Boolean {
+        fun part(name: String, from: Int, to: Int) { out += "$name: ${d.hex(from = from, to = to)}" }
+        when (c.name) {
+            "INITIALIZE UPDATE" -> {
+                if (d.size < 28) return false
+                part("Key diversification data", 0, 10)
+                val scp = d.u8(11)
+                out += "Key version ${d.u8(10)}, secure channel protocol SCP${scp.toString(16).padStart(2, '0').uppercase()}"
+                if (scp == 3 && (d.size == 29 || d.size == 32)) {
+                    part("Options of the protocol", 12, 13)
+                    part("Random number of the card", 13, 21)
+                    part("Cryptogram of the card", 21, 29)
+                    if (d.size == 32) part("Sequence counter", 29, 32)
+                } else if (scp == 2 && d.size == 28) {
+                    part("Sequence counter", 12, 14)
+                    part("Random number of the card", 14, 20)
+                    part("Cryptogram of the card", 20, 28)
+                } else if (scp == 1 && d.size == 28) {
+                    part("Random number of the card", 12, 20)
+                    part("Cryptogram of the card", 20, 28)
+                } else {
+                    part("Data", 12, d.size)
+                }
+            }
+            "EXCHANGE RELAY RESISTANCE DATA" -> {
+                if (d.size != 12 || d.u8(0) != 0x80 || d.u8(1) != 10) return false
+                fun time(at: Int) = (d.u8(at) shl 8 or d.u8(at + 1)).let { "${it / 10}.${it % 10} ms" }
+                part("Random number of the card", 2, 6)
+                out += "Takes ${time(6)} at least, ${time(8)} at most, ${time(10)} to send"
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun tree(d: ByteArray, out: MutableList<String>, base: Int = 0, secure: Boolean = false): Boolean {
         val objects = Tlv.parse(d, 0, base) ?: return false
         // random bytes are TLV now and then
-        if (objects.none { it.name.isNotEmpty() }) return false
+        if (!secure && objects.none { it.name.isNotEmpty() }) return false
+        if (secure) {
+            for (t in objects) out += "${t.tagHex} ${SECURE[t.tag] ?: "Object"}: ${t.value.hex()}"
+            return true
+        }
         fun add(list: List<Tlv>, indent: String) {
             for (t in list) {
                 val label = if (t.name.isEmpty()) t.tagHex else "${t.tagHex} ${t.name}"
@@ -82,13 +184,19 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
                     out += "$indent$label"
                     add(t.children, "$indent  ")
                 } else {
-                    out += "$indent$label: ${value(t)}"
-                    if (!showCardNumbers && t.tag in PRIVATE && t.value.isNotEmpty()) hidden += t.offset until t.offset + t.value.size
+                    show(t, indent, out)
                 }
             }
         }
         add(objects, "")
         return true
+    }
+
+    private fun show(t: Tlv, indent: String, out: MutableList<String>, base: Int = 0) {
+        val label = if (t.name.isEmpty()) t.tagHex else "${t.tagHex} ${t.name}"
+        out += "$indent$label: ${value(t)}"
+        val at = base + t.offset
+        if (!showCardNumbers && t.tag in PRIVATE && t.value.isNotEmpty()) hidden += at until at + t.value.size
     }
 
     private fun value(t: Tlv): String = when (t.tag) {
@@ -127,37 +235,22 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
 
     companion object {
         /** The command that begins like this, null if that cannot be told yet. */
-        fun commandName(d: ByteArray): String? = if (d.size < 2) null else name(d.u8(0), d.u8(1))
-
-        private fun String.fill(vararg a: String): String {
-            var s = this
-            for (x in a) s = s.replaceFirst("%s", x)
-            return s
-        }
-
-        private fun name(cla: Int, ins: Int): String = when {
-            cla and 0xF0 == 0x80 && ins == 0xA8 -> "GET PROCESSING OPTIONS"
-            cla and 0xF0 == 0x80 && ins == 0xAE -> "GENERATE AC"
-            cla and 0xF0 == 0x80 && ins == 0x2A -> "COMPUTE CRYPTOGRAPHIC CHECKSUM"
-            cla and 0xF0 == 0x80 && ins == 0xEA -> "EXCHANGE RELAY RESISTANCE DATA"
-            cla == 0x90 -> "Native command %s".fill(byteArrayOf(ins.toByte()).hex())
-            else -> NAMES[ins] ?: "Command %s".fill(byteArrayOf(ins.toByte()).hex())
-        }
+        fun commandName(d: ByteArray): String? = if (d.size < 2) null else Command(d, ByteArray(0)).name
 
         /** Card number, the tracks, the name */
         private val PRIVATE = setOf(0x5A, 0x57, 0x56, 0x9F6B, 0x5F20)
 
-        private val NAMES = mapOf(
-            0x04 to "DEACTIVATE FILE", 0x0E to "ERASE BINARY", 0x20 to "VERIFY", 0x21 to "VERIFY",
-            0x22 to "MANAGE SECURITY ENVIRONMENT", 0x24 to "CHANGE REFERENCE DATA", 0x2A to "PERFORM SECURITY OPERATION",
-            0x2C to "RESET RETRY COUNTER", 0x44 to "ACTIVATE FILE", 0x46 to "GENERATE ASYMMETRIC KEY PAIR",
-            0x70 to "MANAGE CHANNEL", 0x82 to "EXTERNAL AUTHENTICATE", 0x84 to "GET CHALLENGE", 0x86 to "GENERAL AUTHENTICATE",
-            0x87 to "GENERAL AUTHENTICATE", 0x88 to "INTERNAL AUTHENTICATE", 0xA2 to "SEARCH RECORD", 0xA4 to "SELECT",
-            0xB0 to "READ BINARY", 0xB1 to "READ BINARY", 0xB2 to "READ RECORD", 0xB3 to "READ RECORD", 0xC0 to "GET RESPONSE",
-            0xC2 to "ENVELOPE", 0xCA to "GET DATA", 0xCB to "GET DATA", 0xD0 to "WRITE BINARY", 0xD2 to "WRITE RECORD",
-            0xD6 to "UPDATE BINARY", 0xD7 to "UPDATE BINARY", 0xDA to "PUT DATA", 0xDB to "PUT DATA", 0xDC to "UPDATE RECORD",
-            0xE0 to "CREATE FILE", 0xE2 to "APPEND RECORD", 0xE4 to "DELETE FILE", 0xE6 to "TERMINATE DF",
-            0xE8 to "TERMINATE EF", 0xFE to "TERMINATE CARD USAGE",
+        private val PASSWORDS = setOf(
+            "VERIFY", "CHANGE REFERENCE DATA", "RESET RETRY COUNTER", "ENABLE VERIFICATION REQUIREMENT", "DISABLE VERIFICATION REQUIREMENT",
+        )
+
+        /** Lists of objects that the card wants to have */
+        private val LISTS = setOf(0x9F38, 0x8C, 0x8D, 0x9F49, 0x9F69, 0x9F51)
+
+        /** Secure messaging, the tags have other meanings there */
+        private val SECURE = mapOf(
+            0x80 to "Plain value", 0x81 to "Plain value", 0x85 to "Encrypted data", 0x86 to "Encrypted data", 0x87 to "Encrypted data", 0x89 to "Command header",
+            0x8E to "MAC", 0x96 to "Length expected", 0x97 to "Length expected", 0x99 to "Status", 0xB3 to "Plain value",
         )
         private val STATUS = mapOf(
             0x6283 to "Selected file is deactivated", 0x6300 to "Verification failed", 0x6581 to "Memory failure",

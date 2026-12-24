@@ -20,10 +20,11 @@ It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, 
 | ![Frames](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-frame.png) | ![APDUs with their timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-command.png) | ![Timeline with limits, elapsed and gap times](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-timeline-near.png) |
 
 - **Type and modulation**: every frame is marked A, B or FeliCa ("type C"), with ASK 100% or 10%, OOK, BPSK, the coding and the bit rate. They follow from the type and the agreed bit rate, they are not measured. Changes of the bit rate stand out in the list and on the timeline.
+- **Commands**: P1, P2 and the class in words for ISO/IEC 7816-4, GlobalPlatform with its secure channels, and EMV with kernels 2 and 3. Of kernel 8, READ DATA and WRITE DATA are a guess and say so. The values that a card asks for in PDOL and CDOL get their names.
 - **Bytes**: framing in grey, payload on a light ground, in APDUs a colour each for CLA, INS, P1, P2, Lc, data, Le and the status word.
 - **Times**: how long each frame and APDU took and the gap before it, in the lists and between the lanes of the timeline.
 - **Frames**: type, name with the command in a block, what is in ATQA, SAK, ATS, ATQB and others, CRC, parity, times. Polling without an answer is counted in one line. Filter by bytes, name, type or side.
-- **APDUs**: out of the blocks, chained ones put together, with TLV objects and status words. Card numbers are masked unless you ask for them.
+- **APDUs**: out of the blocks, chained ones put together, with TLV objects and status words. Card numbers and PINs are masked unless you ask for them.
   A small timeline above the list goes to the APDU that you tap, and the list to the bar that you tap.
 - **Timeline**: a bar for each frame and each APDU, reader above, card below. Boxes show when the next frame was allowed to start. Tap
   a bar to go to it. Drag to move, hold first to move at a tenth of the speed, zoom with two fingers or the wheel, drag

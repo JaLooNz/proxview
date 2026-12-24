@@ -10,7 +10,7 @@ class Modulation(val type: CardType, val response: Boolean, val kbit: Int?, val 
     val keying = when (type) {
         CardType.A -> if (!response) "ASK 100%" else if (fast) "BPSK" else "OOK"
         CardType.B -> if (!response) "ASK 10%" else "BPSK"
-        CardType.F -> if (!response) "ASK 10%" else "Load modulation"
+        CardType.F -> if (!response) "ASK 10%" else "Load mod."
     }
 
     val coding = when (type) {
@@ -30,7 +30,7 @@ class Modulation(val type: CardType, val response: Boolean, val kbit: Int?, val 
 
     /** With all there is to say */
     val long: String get() {
-        val how = if (response && type != CardType.F) "$keying on the 847.5 kHz subcarrier" else if (response) "$keying without a subcarrier" else keying
+        val how = if (response && type != CardType.F) "$keying on the 847.5 kHz subcarrier" else if (response) "load modulation without a subcarrier" else keying
         return "${type.title}, ${if (response) "card" else "reader"}: $how, $coding" + (kbit?.let { ", $it kbit/s" } ?: "")
     }
 

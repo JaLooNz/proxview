@@ -79,6 +79,19 @@ internal object TagNames {
         0x9F5D to "Available offline spending amount", 0x9F66 to "Terminal transaction qualifiers",
         0x9F6B to "Track 2 data", 0x9F6C to "Card transaction qualifiers", 0x9F6E to "Form factor indicator",
         0xBF0C to "Issuer discretionary data",
+        0x54 to "Offset", 0x53 to "Data", 0x5C to "Tag list", 0x7C to "Dynamic authentication data", 0x7F21 to "Certificate",
+        0x7F49 to "Public key", 0x5F37 to "Signature of the certificate", 0x5F49 to "Public key for the key agreement", 0xA6 to "Key agreement template",
+        0x91 to "Issuer authentication data", 0x98 to "Transaction certificate hash",
+        0x97 to "TDOL", 0x9F01 to "Acquirer identifier", 0x9F13 to "Last online transaction counter", 0x9F15 to "Merchant category code",
+        0x9F16 to "Merchant identifier", 0x9F1C to "Terminal identification", 0x9F1D to "Terminal risk management data",
+        0x9F1E to "Serial number of the terminal", 0x9F21 to "Transaction time", 0x9F29 to "Extended selection", 0x9F2A to "Kernel identifier",
+        0x9F40 to "Additional terminal capabilities", 0x9F41 to "Transaction sequence counter",
+        0x9F45 to "Data authentication code", 0x9F4F to "Log format", 0x9F50 to "Offline accumulator balance", 0x9F51 to "DRDOL",
+        0x9F53 to "Transaction category code", 0x9F60 to "CVC3, track 1", 0x9F61 to "CVC3, track 2", 0x9F69 to "UDOL, or card authentication data",
+        0x9F6A to "Unpredictable number, numeric", 0x9F70 to "Protected data envelope 1", 0x9F71 to "Protected data envelope 2",
+        0x9F72 to "Protected data envelope 3", 0x9F73 to "Protected data envelope 4", 0x9F74 to "Protected data envelope 5",
+        0x9F75 to "Unprotected data envelope 1", 0x9F76 to "Unprotected data envelope 2", 0x9F77 to "Unprotected data envelope 3",
+        0x9F78 to "Unprotected data envelope 4", 0x9F79 to "Unprotected data envelope 5", 0xBF60 to "Update of the data storage",
     )
 
     fun of(tag: Int) = names[tag] ?: ""

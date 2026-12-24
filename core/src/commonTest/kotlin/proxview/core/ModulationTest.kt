@@ -70,7 +70,7 @@ class ModulationTest {
         val r = ModulationRules()
         val d = "B24D0600FFFF01000000"
         assertEquals("ASK 10% 212k", r.next(frame(CardType.F, false, "POLLING", d, 128L * 64)).short)
-        assertEquals("Load modulation 424k", r.next(frame(CardType.F, true, "POLLING RES", d, 128L * 32)).short)
-        assertEquals("FeliCa (NFC-F, \"type C\"), card: Load modulation without a subcarrier, Manchester", Modulation(CardType.F, true, null).long)
+        assertEquals("Load mod. 424k", r.next(frame(CardType.F, true, "POLLING RES", d, 128L * 32)).short)
+        assertEquals("FeliCa (NFC-F, \"type C\"), card: load modulation without a subcarrier, Manchester", Modulation(CardType.F, true, null).long)
     }
 }
