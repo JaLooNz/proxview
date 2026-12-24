@@ -116,15 +116,6 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
     private fun text(d: ByteArray): String? =
         if (d.isNotEmpty() && d.all { it in 0x20..0x7E }) d.decodeToString() else null
 
-    private fun name(cla: Int, ins: Int): String = when {
-        cla and 0xF0 == 0x80 && ins == 0xA8 -> "GET PROCESSING OPTIONS"
-        cla and 0xF0 == 0x80 && ins == 0xAE -> "GENERATE AC"
-        cla and 0xF0 == 0x80 && ins == 0x2A -> "COMPUTE CRYPTOGRAPHIC CHECKSUM"
-        cla and 0xF0 == 0x80 && ins == 0xEA -> "EXCHANGE RELAY RESISTANCE DATA"
-        cla == 0x90 -> "Native command %s".fill(byteArrayOf(ins.toByte()).hex())
-        else -> NAMES[ins] ?: "Command %s".fill(byteArrayOf(ins.toByte()).hex())
-    }
-
     private fun status(sw: Int): Pair<String, Boolean> = when {
         sw == 0x9000 -> "OK" to true
         sw ushr 8 == 0x61 -> "OK, ${sw and 0xFF} more bytes" to true
@@ -134,17 +125,29 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
         else -> (STATUS[sw] ?: STATUS_CLASS[sw ushr 8] ?: "Unknown status") to false
     }
 
-    private companion object {
-        fun String.fill(vararg a: String): String {
+    companion object {
+        /** The command that begins like this, null if that cannot be told yet. */
+        fun commandName(d: ByteArray): String? = if (d.size < 2) null else name(d.u8(0), d.u8(1))
+
+        private fun String.fill(vararg a: String): String {
             var s = this
             for (x in a) s = s.replaceFirst("%s", x)
             return s
         }
 
-        /** Card number, the tracks, the name */
-        val PRIVATE = setOf(0x5A, 0x57, 0x56, 0x9F6B, 0x5F20)
+        private fun name(cla: Int, ins: Int): String = when {
+            cla and 0xF0 == 0x80 && ins == 0xA8 -> "GET PROCESSING OPTIONS"
+            cla and 0xF0 == 0x80 && ins == 0xAE -> "GENERATE AC"
+            cla and 0xF0 == 0x80 && ins == 0x2A -> "COMPUTE CRYPTOGRAPHIC CHECKSUM"
+            cla and 0xF0 == 0x80 && ins == 0xEA -> "EXCHANGE RELAY RESISTANCE DATA"
+            cla == 0x90 -> "Native command %s".fill(byteArrayOf(ins.toByte()).hex())
+            else -> NAMES[ins] ?: "Command %s".fill(byteArrayOf(ins.toByte()).hex())
+        }
 
-        val NAMES = mapOf(
+        /** Card number, the tracks, the name */
+        private val PRIVATE = setOf(0x5A, 0x57, 0x56, 0x9F6B, 0x5F20)
+
+        private val NAMES = mapOf(
             0x04 to "DEACTIVATE FILE", 0x0E to "ERASE BINARY", 0x20 to "VERIFY", 0x21 to "VERIFY",
             0x22 to "MANAGE SECURITY ENVIRONMENT", 0x24 to "CHANGE REFERENCE DATA", 0x2A to "PERFORM SECURITY OPERATION",
             0x2C to "RESET RETRY COUNTER", 0x44 to "ACTIVATE FILE", 0x46 to "GENERATE ASYMMETRIC KEY PAIR",
@@ -156,7 +159,7 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
             0xE0 to "CREATE FILE", 0xE2 to "APPEND RECORD", 0xE4 to "DELETE FILE", 0xE6 to "TERMINATE DF",
             0xE8 to "TERMINATE EF", 0xFE to "TERMINATE CARD USAGE",
         )
-        val STATUS = mapOf(
+        private val STATUS = mapOf(
             0x6283 to "Selected file is deactivated", 0x6300 to "Verification failed", 0x6581 to "Memory failure",
             0x6700 to "Wrong length", 0x6881 to "Logical channel not supported", 0x6882 to "Secure messaging not supported",
             0x6982 to "Security status not satisfied", 0x6983 to "Authentication method blocked",
@@ -167,7 +170,7 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
             0x6A88 to "Referenced data not found", 0x6B00 to "Wrong offset", 0x6D00 to "Instruction not supported",
             0x6E00 to "Class not supported", 0x6F00 to "Unknown error",
         )
-        val STATUS_CLASS = mapOf(
+        private val STATUS_CLASS = mapOf(
             0x62 to "Warning, nothing changed", 0x63 to "Warning, memory changed", 0x64 to "Error, nothing changed",
             0x65 to "Error, memory changed", 0x66 to "Security error", 0x68 to "Function in CLA not supported",
             0x69 to "Command not allowed", 0x6A to "Wrong parameters",

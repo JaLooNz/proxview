@@ -77,7 +77,7 @@ class IosPlatform : Platform {
     private var chosen: NSURL? = defaults.dataForKey("folder")?.let(::fromBookmark)
     private var onDevice = chosen != null && defaults.boolForKey("onDevice")
     override val store: CaptureStore get() = chosen?.path?.takeIf { onDevice }?.let(::DocumentStore) ?: appStore
-    override val storage get() = StorageChoice(chosen?.lastPathComponent, onDevice, "In the Files app: On My iPhone, ProxView")
+    override val storage get() = StorageChoice(chosen?.lastPathComponent, onDevice, Texts.IOS_FOLDER)
     private var picker: FolderPicker? = null        // the system holds it only weakly
 
     // the access lasts until the app ends
@@ -118,7 +118,7 @@ class IosPlatform : Platform {
 
 private class NoUsb : LinkProvider {
     override val kind = LinkKind.USB
-    override val unavailable = "Apps on iPhone and iPad cannot use USB serial devices. Take Bluetooth or Wi-Fi."
+    override val unavailable = Texts.IOS_USB
     override fun devices(): Flow<List<DeviceRef>> = flowOf(emptyList())
     override fun open(device: DeviceRef): Transport = throw LinkException(unavailable)
 }
@@ -168,8 +168,8 @@ private class DocumentStore(private val folder: String) : CaptureStore {
 
 /** AirDrop is the first entry of the system's share sheet. */
 private class ShareSheet : Sharer {
-    override val label = "AirDrop and more"
-    override val hint = "AirDrop, Files, mail, messengers"
+    override val label = Texts.SHARE_SHEET
+    override val hint = Texts.SHARE_SHEET_HINT
 
     override suspend fun share(files: List<SharedFile>): OpenShare? {
         val urls = files.map {

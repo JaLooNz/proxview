@@ -1,0 +1,69 @@
+# ProxView on iPhone and iPad
+
+The pictures come from the tests of the app: the real screens, with a made-up card and a stand-in for the links of iPhone and iPad.
+
+## Install
+
+From [Releases](https://github.com/JaLooNz/proxview/releases), or from a [build](https://github.com/JaLooNz/proxview/actions) while you are signed in to GitHub: `ProxView-ios-unsigned.ipa`. It has no signature. A tool like AltStore or Sideloadly signs it with your Apple ID, with a free one for 7 days. Or build it with Xcode, see [BUILDING](../BUILDING.md). iOS 15 or later.
+
+## Connect
+
+**Bluetooth:** press *Search* in the app and choose the Proxmark 5. Do not add it in the settings of iOS: the module takes no pairing unless you switched that on, and only one connection at a time.
+
+**Wi-Fi:** switch it on once with the Proxmark client, `pm5 bwm wifi on --ssid <name> --pwd <password>`, and type the address that it tells.
+
+**USB** is not possible, iOS gives apps no USB serial devices.
+
+| The start screen |
+|---|
+| ![The start screen](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-connect.png) |
+
+The Proxmark 5 needs a firmware with the live sniffer, see the [README](../../README.md). Close the Proxmark client first, and hold the antenna between
+reader and card. Then **Start**, or tick *Start by itself when connected* before.
+
+## Frames
+
+Each line is a frame: who sent it, its name, when. Below it the gap before it and how long it took. Bytes of the framing are grey, the payload has a light
+ground, and an APDU in it a colour for each part. Tap a frame for what it says, its parts, and the time limits of ISO/IEC 14443 and EMV.
+
+| Frames | Tap the ATS: what the card can do | Tap a block: the command in it |
+|---|---|---|
+| ![Frames](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-frames.png) | ![Tap the ATS: what the card can do](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-frame.png) | ![Tap a block: the command in it](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-block.png) |
+
+## APDUs
+
+Blocks put together to commands and responses. The small timeline goes to the one that you tap. Card numbers are masked unless you tick *Show card numbers*.
+
+| APDUs | Tap a command: CLA, INS, P1, P2, Lc, data, Le | Tap a response: its data, the status |
+|---|---|---|
+| ![APDUs](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-apdus.png) | ![Tap a command: CLA, INS, P1, P2, Lc, data, Le](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-command.png) | ![Tap a response: its data, the status](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-response.png) |
+
+## Timeline
+
+Drag to move, pinch to zoom. Press and hold first, then it moves at a tenth of the speed.
+The strip below is the whole capture. The lane in the middle has the elapsed times on blue and green and the gaps between them. The thin boxes show when a frame was
+allowed to start, ISO/IEC 14443 above the bars and EMV below, red where it came outside. Tap a bar to go to it.
+
+| The whole capture | Nearer | Tap a bar: its APDU |
+|---|---|---|
+| ![The whole capture](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-timeline.png) | ![Nearer](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-timeline-near.png) | ![Tap a bar: its APDU](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-bar.png) |
+
+| Show frames: the blocks it came in |
+|---|
+| ![Show frames: the blocks it came in](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-show-frames.png) |
+
+## Files and sharing
+
+Captures are in the Files app under *On My iPhone, ProxView*, or in a folder that you choose, iCloud Drive as well.
+
+**AirDrop and more** opens the share sheet of iOS. A trace that comes over AirDrop opens in ProxView.
+
+| Files | Tap Share | Tap Save session |
+|---|---|---|
+| ![Files](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-files.png) | ![Tap Share](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-share.png) | ![Tap Save session](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-save-session.png) |
+
+| Log |
+|---|
+| ![Log](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-log.png) |
+
+Over Bluetooth a capture goes on while another app is in front, over Wi-Fi only while ProxView is open. The screen stays on meanwhile.

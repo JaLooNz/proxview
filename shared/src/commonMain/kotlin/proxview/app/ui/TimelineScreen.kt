@@ -200,7 +200,9 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                 var held = false
                 while (true) {
                     val event = if (moving) awaitPointerEvent() else eventBefore(down, end)
-                    if (event == null) {
+                    // late: the time was up already, but a busy app hears of it with the next event only
+                    val late = event != null && !moving && isLate(event, down)
+                    if (event == null || late) {
                         // held still: from here on it moves slowly, and lifting the finger is no tap
                         held = true
                         moving = true
@@ -209,7 +211,7 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                         state.follow = false
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         way = Offset.Zero
-                        continue
+                        if (event == null) continue
                     }
                     end = event.changes.firstOrNull()?.uptimeMillis ?: end
                     val pressed = event.changes.filter { it.pressed }
@@ -332,6 +334,9 @@ private suspend fun AwaitPointerEventScope.eventBefore(down: PointerInputChange,
     return if (left <= 0) null else withTimeoutOrNull(left) { awaitPointerEvent() }
 }
 
+private fun AwaitPointerEventScope.isLate(event: PointerEvent, down: PointerInputChange) =
+    event.changes.all { it.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis }
+
 private fun DrawScope.fineMark(measurer: TextMeasurer, back: Color, text: Color) {
     val layout = measurer.measure("Fine, 1/10", TextStyle(fontSize = 11.sp, color = text))
     val room = 5.dp.toPx()
@@ -379,11 +384,11 @@ private fun Overview(state: AppState, span: TimeSpan, show: (TimeSpan) -> Unit, 
                 var moving = false
                 while (true) {
                     val event = if (moving) awaitPointerEvent() else eventBefore(down, end)
-                    if (event == null) {
+                    if (event == null || !moving && isLate(event, down)) {
                         moving = true
                         fine = true
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        continue
+                        if (event == null) continue
                     }
                     val change = event.changes.firstOrNull { it.id == down.id } ?: break
                     end = change.uptimeMillis

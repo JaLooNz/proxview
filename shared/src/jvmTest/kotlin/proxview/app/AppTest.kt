@@ -35,6 +35,8 @@ import proxview.core.log.CaptureFile
 import proxview.core.log.CaptureStore
 import proxview.core.log.ExportFormat
 import proxview.core.log.StoredCapture
+import proxview.core.share.OpenShare
+import proxview.core.share.SharedFile
 import proxview.core.share.Sharer
 import proxview.core.transport.DeviceRef
 import proxview.core.transport.LinkException
@@ -108,14 +110,16 @@ private class MemoryStore : CaptureStore {
     override fun stamp() = "20260101-120000"
 }
 
-private class TestPlatform : Platform {
+private open class TestPlatform : Platform {
     override val links: List<LinkProvider> = listOf(PlayedDevice())
     private val memory = MemoryStore()
     private val device = MemoryStore()
     override val store get() = if (onDevice) device else memory
     override val sharers: List<Sharer> = listOf(LanSharer())
+    override val canPick = true
+    var folder = "memory"
     private var onDevice = false
-    override val storage get() = StorageChoice("Documents", onDevice, "memory")
+    override val storage get() = StorageChoice("Documents", onDevice, folder)
     override suspend fun chooseFolder() = true
     override fun useDeviceFolder(on: Boolean) {
         onDevice = on
@@ -370,65 +374,104 @@ class AppTest {
         assertEquals(fast / 10, slow, fast / 50)
     }
 
-    /** Every tab, and what a tap does in it, for docs/SCREENSHOTS.md. */
+    private class Shown(override val kind: LinkKind, override val unavailable: String? = null, private val found: DeviceRef? = null) : LinkProvider {
+        override fun devices() = flowOf(listOfNotNull(found))
+        override fun open(device: DeviceRef): Transport = throw LinkException("not here")
+    }
+
+    private class Way(override val label: String, override val hint: String) : Sharer {
+        override suspend fun share(files: List<SharedFile>): OpenShare? = null
+    }
+
+    /** Stands in for one of the systems, with its links and its ways to share. */
+    private class System(phone: Boolean, usb: String?, device: DeviceRef?, override val sharers: List<Sharer>, appFolder: String) : TestPlatform() {
+        private val cable = Shown(LinkKind.USB, usb, device)
+        private val air = listOf(Shown(LinkKind.BLE), Shown(LinkKind.WIFI))
+        override val links: List<LinkProvider> = if (usb != null) air + cable else if (phone) listOf(air[0], cable, air[1]) else listOf(cable) + air
+
+        init {
+            folder = appFolder
+            putSetting("wifi", "192.168.1.77:18888")
+        }
+    }
+
+    private val lan = Way("QR code, same Wi-Fi", LanSharer().hint)
+
     @Test
-    fun everyTabAndTap() = runDesktopComposeUiTest(width = 420, height = 860) {
-        val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
+    fun guideAndroid() = guide(
+        "android", 420, 900,
+        System(true, null, null, listOf(Way(Texts.QUICK_SHARE, Texts.QUICK_SHARE_HINT), Way(Texts.OTHER_APP, Texts.OTHER_APP_HINT), lan), Texts.ANDROID_FOLDER),
+    )
+
+    @Test
+    fun guideIos() = guide("ios", 420, 900, System(true, Texts.IOS_USB, null, listOf(Way(Texts.SHARE_SHEET, Texts.SHARE_SHEET_HINT)), Texts.IOS_FOLDER))
+
+    @Test
+    fun guideWindows() = guide("windows", 1000, 760, System(false, null, DeviceRef(LinkKind.USB, "COM5", "Proxmark", "COM5"), listOf(lan, Way(Texts.SAVE, Texts.SAVE_HINT)), "C:\\Users\\you\\ProxView"))
+
+    @Test
+    fun guideLinux() = guide("linux", 1000, 760, System(false, null, DeviceRef(LinkKind.USB, "ttyACM0", "Proxmark", "ttyACM0"), listOf(lan, Way(Texts.SAVE, Texts.SAVE_HINT)), "/home/you/ProxView"))
+
+    /** Every tab, and what a tap does in it, for docs/guide. */
+    private fun guide(system: String, width: Int, height: Int, platform: Platform) = runDesktopComposeUiTest(width = width, height = height) {
+        fun shot(name: String) = picture("$system-$name")
+        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
         setContent { App(state) }
-        picture("tab-connect")
+        shot("connect")
         state.importFile("card at the door.trace", ApduSample.trace())
         waitForIdle()
         onNodeWithText("Frames").performClick()
-        picture("tab-frames")
-        val frame = state.rows.filterIsInstance<Row.FrameRow>().first { it.frame.name == "I-block" }
-        state.toggleFrame(frame.key)
-        picture("tap-frame")
+        shot("frames")
+        state.goToFrame(state.rows.filterIsInstance<Row.FrameRow>().first { it.frame.name == "ATS" }.key)
+        shot("tap-frame")
+        state.goToFrame(state.rows.filterIsInstance<Row.FrameRow>().first { it.frame.name == "I-block" }.key)
+        shot("tap-block")
         onNodeWithText("APDUs").performClick()
-        picture("tab-apdus")
-        onNodeWithText(state.apdus[0].text.title).performClick()
-        picture("tap-apdu-command")
+        shot("apdus")
         onNodeWithText(state.apdus[0].text.title).performClick()
         waitForIdle()
-        onNodeWithText(state.apdus[3].text.title).performClick()
-        picture("tap-apdu-response")
-        state.toggleApdu(state.apdus[3].key)
+        assertEquals(state.apdus[0].key, state.selectedApdu)
+        shot("tap-command")
+        state.goToApdu(state.apdus[3].key)
+        shot("tap-response")
         onNodeWithText("Files").performClick()
         waitForIdle()
-        onNodeWithText("Timeline").performClick()
         state.span = TimeSpan.around(state.model.start, state.model.end)
-        picture("tab-timeline")
+        onNodeWithText("Timeline").performClick()
+        shot("timeline")
         val a = state.apdus[2]
         state.showInTimeline(state.apdus[1].apdu.start, state.apdus[3].apdu.end)
         waitForIdle()
+        shot("timeline-near")
         onNodeWithTag("chart").performTouchInput {
             val s = state.span!!
-            click(Offset((((a.apdu.start + a.apdu.end) / 2 - s.from) / s.length * width).toFloat(), 28f + 40f))
+            click(Offset((((a.apdu.start + a.apdu.end) / 2 - s.from) / s.length * this.width).toFloat(), 28f + 40f))
         }
         waitForIdle()
         assertEquals(a.key, state.selectedApdu)
         assertEquals(Tab.APDUS, state.tab)
-        picture("tap-bar")
+        shot("tap-bar")
         onNodeWithText("Show frames").performClick()
         waitForIdle()
         assertEquals(Tab.FRAMES, state.tab)
-        picture("tap-show-frames")
+        shot("tap-show-frames")
         onNodeWithText("Files").performClick()
-        picture("tab-files")
+        shot("files")
         onNodeWithText("Share").performClick()
-        picture("tap-share")
+        shot("tap-share")
         onNodeWithText("Cancel").performClick()
         waitForIdle()
         onNodeWithText("Save session").performClick()
-        picture("tap-save-session")
+        shot("tap-save-session")
         onNodeWithText("Cancel").performClick()
         waitForIdle()
         onNodeWithText("Log").performClick()
-        picture("tab-log")
+        shot("log")
     }
 
     /** The list moves the timeline above it, the timeline moves the list. */
     @Test
-    fun apduListAndTimelineGoTogether() = runDesktopComposeUiTest(width = 420, height = 860) {
+    fun apduListAndTimelineGoTogether() = runDesktopComposeUiTest(width = 420, height = 1200) {
         val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
         state.importFile("apdus.trace", ApduSample.trace())
         state.tab = Tab.APDUS

@@ -5,6 +5,7 @@ import proxview.core.apdu.ApduDecoder
 import proxview.core.timing.TimingRules
 import proxview.core.trace.Frame
 import proxview.core.trace.FrameDecoder
+import proxview.core.trace.FrameReader
 import proxview.core.trace.TraceParser
 import proxview.core.trace.hex
 
@@ -60,15 +61,19 @@ object Export {
         val assembler = ApduAssembler()
         val decoder = ApduDecoder()
         val timing = TimingRules()
+        val reader = FrameReader()
         for (f in frames(trace)) {
+            val a = assembler.add(f)
+            val t = a?.let(decoder::decode)
+            val r = reader.read(f, assembler.place, a, t)
             append(us(f.start).padStart(13)).append((Frame.tenths(f.end - f.start) / 10).toString().padStart(8))
             append(if (f.response) "  Tag  " else "  Rdr  ").append(f.type.letter).append("    ").append(f.crc.name.lowercase().padEnd(5))
             append(f.data.hex())
-            if (f.name.isNotEmpty()) append("   ").append(f.name)
+            if (r.title.isNotEmpty()) append("   ").append(r.title)
             append('\n')
+            if (f.name != "I-block") for (l in r.details) append(" ".repeat(35)).append(l).append('\n')
             for (w in timing.next(f)) if (!w.met) append(" ".repeat(35)).append("! ").append(w.text()).append('\n')
-            assembler.add(f)?.let { a ->
-                val t = decoder.decode(a)
+            if (a != null && t != null) {
                 append(" ".repeat(35)).append(if (a.response) "< " else "> ").append(t.title).append('\n')
                 for (l in t.details) append(" ".repeat(37)).append(l).append('\n')
             }

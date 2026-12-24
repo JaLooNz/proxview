@@ -93,8 +93,8 @@ class DesktopPlatform : Platform {
     }
 
     private inner class SaveSharer : Sharer {
-        override val label = "Save as"
-        override val hint = "To a folder of this computer"
+        override val label = Texts.SAVE
+        override val hint = Texts.SAVE_HINT
 
         override suspend fun share(files: List<SharedFile>): OpenShare? {
             for (f in files) {

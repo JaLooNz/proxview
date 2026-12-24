@@ -107,7 +107,7 @@ private fun matches(r: LiveRow.FrameRow, word: String): Boolean {
         word == "CARD" -> f.response
         word == "LATE" -> r.late
         word == "CRC" -> f.crc == CrcState.BAD
-        else -> word in f.name.uppercase() || word in f.data.hex("")
+        else -> word in r.text.title.uppercase() || word in f.name.uppercase() || word in f.data.hex("")
     }
 }
 
@@ -123,7 +123,7 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (f.response) "\u2190 Card" else "\u2192 Reader", color = if (f.response) marks.card else marks.reader, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             Text(f.type.letter.toString(), fontSize = 13.sp)
-            Text(f.name, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(row.text.title, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (f.crc == CrcState.BAD) Text("CRC", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             if (row.late) Text("Time", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text("${ms(f.startUs)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
@@ -132,6 +132,7 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
         if (open) {
             SelectionContainer { BytesText(f.data, row.segments) }
             BytesLegend(f.data, row.segments)
+            for (l in row.text.details) Text(l, fontSize = 13.sp)
         } else {
             BytesText(f.data, row.segments, maxLines = 2)
         }

@@ -1,0 +1,69 @@
+# ProxView on Android
+
+The pictures come from the tests of the app: the real screens, with a made-up card and a stand-in for the links of Android.
+
+## Install
+
+From [Releases](https://github.com/JaLooNz/proxview/releases), or from a [build](https://github.com/JaLooNz/proxview/actions) while you are signed in to GitHub: `ProxView-android.apk`. Open it on the phone and allow the installation from this source. Android 8 or later.
+
+Without a signing key of the repository every build has another one: remove the old app before you install a new one, and share or move its captures first.
+
+## Connect
+
+**USB:** an OTG cable, the app asks for permission. **Bluetooth:** press *Search* in the app and choose the Proxmark 5. Do not add it in the settings of Android: the module takes no pairing unless you switched that on, and only one connection at a time.
+
+**Wi-Fi:** switch it on once with the Proxmark client, `pm5 bwm wifi on --ssid <name> --pwd <password>`, and type the address that it tells.
+
+| The start screen |
+|---|
+| ![The start screen](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-connect.png) |
+
+The Proxmark 5 needs a firmware with the live sniffer, see the [README](../../README.md). Close the Proxmark client first, and hold the antenna between
+reader and card. Then **Start**, or tick *Start by itself when connected* before.
+
+## Frames
+
+Each line is a frame: who sent it, its name, when. Below it the gap before it and how long it took. Bytes of the framing are grey, the payload has a light
+ground, and an APDU in it a colour for each part. Tap a frame for what it says, its parts, and the time limits of ISO/IEC 14443 and EMV.
+
+| Frames | Tap the ATS: what the card can do | Tap a block: the command in it |
+|---|---|---|
+| ![Frames](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-frames.png) | ![Tap the ATS: what the card can do](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-frame.png) | ![Tap a block: the command in it](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-block.png) |
+
+## APDUs
+
+Blocks put together to commands and responses. The small timeline goes to the one that you tap. Card numbers are masked unless you tick *Show card numbers*.
+
+| APDUs | Tap a command: CLA, INS, P1, P2, Lc, data, Le | Tap a response: its data, the status |
+|---|---|---|
+| ![APDUs](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-apdus.png) | ![Tap a command: CLA, INS, P1, P2, Lc, data, Le](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-command.png) | ![Tap a response: its data, the status](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-response.png) |
+
+## Timeline
+
+Drag to move, pinch to zoom. Press and hold first, then it moves at a tenth of the speed.
+The strip below is the whole capture. The lane in the middle has the elapsed times on blue and green and the gaps between them. The thin boxes show when a frame was
+allowed to start, ISO/IEC 14443 above the bars and EMV below, red where it came outside. Tap a bar to go to it.
+
+| The whole capture | Nearer | Tap a bar: its APDU |
+|---|---|---|
+| ![The whole capture](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-timeline.png) | ![Nearer](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-timeline-near.png) | ![Tap a bar: its APDU](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-bar.png) |
+
+| Show frames: the blocks it came in |
+|---|
+| ![Show frames: the blocks it came in](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-show-frames.png) |
+
+## Files and sharing
+
+Captures go to the folder of the app, or to one that you choose, on an SD card as well.
+
+**AirDrop, Quick Share** reaches iPhones, iPads and Macs from phones whose Quick Share supports that; the other side sets AirDrop to *Everyone for 10 minutes*. **QR code** works with any phone in the same Wi-Fi. **Another app** opens the share sheet.
+
+| Files | Tap Share | Tap Save session |
+|---|---|---|
+| ![Files](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-files.png) | ![Tap Share](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-share.png) | ![Tap Save session](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-save-session.png) |
+
+| Log |
+|---|
+| ![Log](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-log.png) |
+
+A capture goes on with the screen off, a notification shows it. Some phones end apps in the background to save power; take ProxView out of that in the settings of the battery.

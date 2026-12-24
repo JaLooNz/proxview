@@ -120,7 +120,7 @@ object Timeline {
 
     fun frameBar(row: Row.FrameRow): Bar {
         val f: Frame = row.frame
-        return Bar(row.key, f.start, f.end, f.response, f.name, row.late, row.limits)
+        return Bar(row.key, f.start, f.end, f.response, row.text.title, row.late, row.limits)
     }
 
     fun apduBar(row: ApduRow) = Bar(row.key, row.apdu.start, row.apdu.end, row.apdu.response, row.text.title, row.text.error, emptyList())

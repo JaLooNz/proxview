@@ -10,7 +10,9 @@ import proxview.core.trace.ApduSegments
 import proxview.core.trace.CrcState
 import proxview.core.trace.Frame
 import proxview.core.trace.FrameDecoder
+import proxview.core.trace.FrameReader
 import proxview.core.trace.FrameSegments
+import proxview.core.trace.FrameText
 import proxview.core.trace.Segment
 import proxview.core.trace.TraceParser
 import proxview.core.trace.isPoll
@@ -24,6 +26,7 @@ sealed interface Row {
         val frame: Frame,
         val limits: List<TimingWindow>,
         val segments: List<Segment>,
+        val text: FrameText,
         /** Carrier periods since the end of the frame before, null for the first one */
         val gap: Long?,
     ) : Row {
@@ -58,9 +61,10 @@ class CaptureModel(
     private val assembler = ApduAssembler()
     private val text = ApduDecoder(showCardNumbers)
     private val timing = TimingRules()
+    private val reader = FrameReader()
     private var nextKey = 0
 
-    private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val gap: Long?)
+    private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val text: FrameText, val gap: Long?)
 
     private var held: Ready? = null
     private var lastEnd: Long? = null
@@ -93,14 +97,16 @@ class CaptureModel(
         if (f.crc == CrcState.BAD) crcErrors++
         val limits = timing.next(f)
         if (limits.any { !it.met }) limitsBroken++
-        assembler.add(f)?.let { a ->
-            val row = ApduRow(nextKey++, a, text.decode(a), ApduSegments.of(a.data, a.response, true), lastApduEnd?.let { a.start - it })
-            lastApduEnd = a.end
+        val apdu = assembler.add(f)
+        val apduText = apdu?.let(text::decode)
+        if (apdu != null && apduText != null) {
+            val row = ApduRow(nextKey++, apdu, apduText, ApduSegments.of(apdu.data, apdu.response, true), lastApduEnd?.let { apdu.start - it })
+            lastApduEnd = apdu.end
             apdus += row
             apduBars += Timeline.apduBar(row)
         }
 
-        val ready = Ready(f, limits, FrameSegments.of(f, assembler.place), lastEnd?.let { f.start - it })
+        val ready = Ready(f, limits, FrameSegments.of(f, assembler.place), reader.read(f, assembler.place, apdu, apduText), lastEnd?.let { f.start - it })
         lastEnd = f.end
         if (f.isPoll(held != null || polls != null)) {
             countHeld()
@@ -115,7 +121,7 @@ class CaptureModel(
     }
 
     private fun put(r: Ready) {
-        val row = Row.FrameRow(nextKey++, r.frame, r.limits, r.segments, r.gap)
+        val row = Row.FrameRow(nextKey++, r.frame, r.limits, r.segments, r.text, r.gap)
         rows += row
         frameBars += Timeline.frameBar(row)
     }

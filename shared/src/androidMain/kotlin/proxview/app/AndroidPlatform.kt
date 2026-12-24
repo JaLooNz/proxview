@@ -58,7 +58,7 @@ class AndroidPlatform(private val app: Context, private val service: (Boolean) -
     private var chosen: Uri? = prefs.getString("folder", null)?.let(Uri::parse)?.takeIf(::usable)
     private var onDevice = chosen != null && prefs.getBoolean("onDevice", false)
     override val store: CaptureStore get() = chosen?.takeIf { onDevice }?.let { TreeStore(app, it) } ?: appStore
-    override val storage get() = StorageChoice(chosen?.let(::folderName), onDevice, "Only this app sees it. Uninstalling the app deletes it")
+    override val storage get() = StorageChoice(chosen?.let(::folderName), onDevice, Texts.ANDROID_FOLDER)
     override val sharers: List<Sharer> = listOf(AndroidSharer(true), AndroidSharer(false), LanSharer())
     override val canPick = true
 
@@ -145,12 +145,8 @@ class AndroidPlatform(private val app: Context, private val service: (Boolean) -
      * have the entry at all; then the share sheet comes up with whatever there is.
      */
     private inner class AndroidSharer(private val quick: Boolean) : Sharer {
-        override val label = if (quick) "AirDrop, Quick Share" else "Another app"
-        override val hint = if (quick) {
-            "iPhone, iPad and Mac: set AirDrop to Everyone for 10 minutes first. Needs an Android phone whose Quick Share supports AirDrop."
-        } else {
-            "Mail, a messenger, a cloud, a folder"
-        }
+        override val label = if (quick) Texts.QUICK_SHARE else Texts.OTHER_APP
+        override val hint = if (quick) Texts.QUICK_SHARE_HINT else Texts.OTHER_APP_HINT
 
         override suspend fun share(files: List<SharedFile>): OpenShare? {
             val from = activity ?: throw LinkException("Open the app first")
