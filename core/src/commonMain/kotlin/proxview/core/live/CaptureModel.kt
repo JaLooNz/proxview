@@ -88,6 +88,7 @@ class CaptureModel(
     private var phaseEnds = true
     private val phaseRules = PhaseRules()
     private val fieldRules = FieldRules()
+    private var turnedAt: Long? = null
     private var turned: FieldChange? = null        // the last one that came or went
 
     private val parser = TraceParser()
@@ -223,11 +224,14 @@ class CaptureModel(
             // a step: for the timeline
             if (before?.on == change.on) continue
             turned = change
-            val after = before?.let { at - it.at }
-            val times = fieldRules.turn(change.on, at)
+            // how it was at the beginning may have been so for long: no change, and its length is not known
+            val since = turnedAt
+            turnedAt = if (before == null) null else at
+            val after = since?.let { at - it }
+            val times = if (before == null) emptyList() else fieldRules.turn(change.on, at)
             val bad = times.any { !it.met }
             if (bad) limitsBroken++
-            if (before != null) fieldTimes += FieldTime(before.at, at, before.on, times)
+            if (since != null) fieldTimes += FieldTime(since, at, !change.on, times)
             if (!change.on) {
                 phaseRules.fieldOff()
                 phaseEnds = true

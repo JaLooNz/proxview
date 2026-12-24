@@ -39,7 +39,8 @@ class FieldTest {
         m.addField(listOf(FieldChange(s.t + 1000, true, 520), FieldChange(s.t + 9000, false, 7)))
         assertEquals(listOf("off", "on", "WUPA", "ATQA", "off"), kinds(m))
         assertEquals(4, m.field.size)
-        assertEquals(400L, (m.rows[1] as Row.FieldRow).after)
+        assertEquals(null, (m.rows[1] as Row.FieldRow).after)
+        assertEquals(s.t + 8500, (m.rows[4] as Row.FieldRow).after)
         assertEquals(100L, m.start)
         assertEquals(s.t + 9000, m.end)
     }
@@ -117,16 +118,23 @@ class FieldTest {
     fun firstCommand() {
         fun broken(wait: Long): Int {
             val m = CaptureModel()
-            m.addField(listOf(FieldChange(1000, true, 500)))
+            m.addField(listOf(FieldChange(0, false, 5), FieldChange(1000, true, 500)))
             val s = Session()
             s.t = 1000
             s.open(wait.toInt())
             m.add(s.out)
-            return (m.rows[1] as Row.FrameRow).limits.count { !it.met }
+            return (m.rows[2] as Row.FrameRow).limits.count { !it.met }
         }
         assertEquals(2, broken(3 * ms))
         assertEquals(0, broken(6 * ms))
         assertEquals(1, broken(30 * ms))
+        // it was on before the capture began
+        val s = Session()
+        s.open(1000)
+        val m = CaptureModel()
+        m.addField(listOf(FieldChange(0, true, 500)))
+        m.add(s.out)
+        assertEquals(0, m.limitsBroken)
     }
 
     @Test
