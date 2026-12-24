@@ -37,6 +37,15 @@ Rules for it:
 - One thread for the state. Links have their own threads and hand over through a channel.
 - The results are those of the desktop client: the tests compare the frame list with its `trace export`, the times with its `trace check`.
 
+## Bluetooth
+
+The wireless module offers the service `AE86` with the characteristic `AE88` for both directions. It refuses pairing unless
+`pm5 bwm ble pairing --on` was given, and it takes one connection; while there is one it is not to be found. So the app never pairs.
+
+Android, iOS and Linux use the library Kable. On Windows that library ignores the reason when a connection fails, waits for ever when
+Windows holds a connection already, and has room for 16 notifications only. There `native/windows-ble` does it, a small Rust program that uses
+the interface of Windows and talks to the app over standard input and output.
+
 ## AirDrop
 
 Apple gives nobody else an interface for it. So there are three ways behind `Sharer`:

@@ -108,6 +108,7 @@ private fun SearchPart(state: AppState, provider: LinkProvider, automatic: Boole
         searching = false
     }
     if (!automatic) {
+        Text("Do not add it in the Bluetooth settings of the system: it takes no pairing unless you switched that on, and only one connection.", style = MaterialTheme.typography.bodySmall)
         if (searching) {
             Text("Searching. The module sleeps after a while, a press of the button of the PM5 wakes it.", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = { searching = false }) { Text("Stop searching") }

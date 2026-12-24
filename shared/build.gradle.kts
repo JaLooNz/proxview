@@ -56,6 +56,11 @@ kotlin {
     }
 }
 
+// The Bluetooth program for Windows, if it was built before: cargo build --release in native/windows-ble
+tasks.named<ProcessResources>("jvmProcessResources") {
+    from(rootProject.file("native/windows-ble/target/release/proxview-ble.exe")) { into("windows") }
+}
+
 compose.desktop {
     application {
         mainClass = "proxview.app.MainKt"

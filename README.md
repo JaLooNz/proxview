@@ -10,7 +10,7 @@ It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, 
 
 | | USB | Bluetooth LE | Wi-Fi | Share |
 |---|---|---|---|---|
-| Windows | yes | yes, experimental library | yes | QR code, save |
+| Windows 10 or later | yes | yes | yes | QR code, save |
 | Linux | yes | yes, experimental library | yes | QR code, save |
 | Android 8 or later | yes, with an OTG cable | yes | yes | AirDrop on phones with a Quick Share that supports it, other apps, QR code |
 | iOS 15 or later | not possible, iOS gives apps no USB serial devices | yes | yes | AirDrop, share sheet |
@@ -39,6 +39,9 @@ It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, 
 [Releases](https://github.com/JaLooNz/proxview/releases) and, for each commit, the artifacts of the
 [builds](https://github.com/JaLooNz/proxview/actions). The iOS file is not signed: a tool like AltStore or Sideloadly signs it with your Apple ID,
 or build it with Xcode. On Linux your user has to be in the group `dialout` for USB.
+
+**Bluetooth:** search in the app. *Add device* in the settings of Windows, Android or iOS fails, the module takes no pairing by default. If you
+switched pairing on with `pm5 bwm ble pairing --on`, the system asks for the passkey.
 
 - [How it is put together, and what comes next](docs/ARCHITECTURE.md)
 - [Building it](docs/BUILDING.md)

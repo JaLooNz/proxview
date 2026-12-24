@@ -10,3 +10,4 @@ iosApp/*.xcodeproj/
 iosApp/Info.plist
 iosApp/build/
 .DS_Store
+native/windows-ble/target/

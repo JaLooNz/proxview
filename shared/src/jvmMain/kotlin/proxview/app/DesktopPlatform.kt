@@ -51,7 +51,7 @@ class DesktopPlatform : Platform {
     /** For the dialogs. */
     var window: Frame? = null
 
-    override val links: List<LinkProvider> = listOf(SerialProvider(), BleProvider(), WifiProvider())
+    override val links: List<LinkProvider> = listOf(SerialProvider(), WindowsBleProvider.find() ?: BleProvider(), WifiProvider())
     private val appStore = FolderStore(home)
     private var chosen: File? = settings.getProperty("folder")?.let(::File)?.takeIf { it.isDirectory }
     private var onDevice = chosen != null && settings.getProperty("onDevice") == "true"

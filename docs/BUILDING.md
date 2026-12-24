@@ -6,6 +6,7 @@ JDK 17 or later. Android needs the Android SDK, iOS a Mac with Xcode and [XcodeG
 |---|---|
 | Tests | `./gradlew :core:jvmTest :shared:jvmTest` |
 | Windows, Linux: run it | `./gradlew :shared:run` |
+| Windows: its Bluetooth program, before the next line | `cd native/windows-ble && cargo build --release`, needs [Rust](https://rustup.rs) |
 | Windows: installer | `./gradlew :shared:packageMsi` |
 | Linux: package | `./gradlew :shared:packageDeb` |
 | Android | `./gradlew :androidApp:installRelease` |

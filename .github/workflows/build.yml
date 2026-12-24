@@ -101,6 +101,18 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v6
+      - name: Bluetooth program
+        if: runner.os == 'Windows'
+        run: |
+          cd native/windows-ble
+          set -o pipefail
+          cargo build --release --locked 2>&1 | tee build.log || { echo "::error title=cargo::$(grep -E -A6 '^error' build.log | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+          # there is no Bluetooth here, it has to say so and not hang
+          set +e
+          answer=$(timeout 30 target/release/proxview-ble.exe scan < /dev/null)
+          code=$?
+          echo "::notice title=proxview-ble scan::code $code: $answer"
+          case "$answer" in "PROBLEM "*) ;; *) exit 1 ;; esac
       - name: Build
         run: |
           .github/gradle.sh :shared:createDistributable :shared:${{ matrix.package }}
