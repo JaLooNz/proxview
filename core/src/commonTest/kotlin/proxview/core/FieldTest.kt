@@ -7,6 +7,7 @@ import proxview.core.live.CaptureModel
 import proxview.core.live.FieldChange
 import proxview.core.live.Row
 import proxview.core.log.Session as Saved
+import proxview.core.trace.Phase
 import proxview.core.trace.unhex
 
 class FieldTest {
@@ -87,5 +88,79 @@ class FieldTest {
         m.finish()
         assertEquals(kinds(live), kinds(m))
         assertEquals(live.field, m.field)
+    }
+
+    private val ms = 13560L
+
+    private fun off(length: Long): Row.FieldRow {
+        val m = CaptureModel()
+        m.addField(listOf(FieldChange(0, true, 500), FieldChange(100 * ms, false, 7), FieldChange(100 * ms + length, true, 500)))
+        return m.rows.last() as Row.FieldRow
+    }
+
+    @Test
+    fun limitsOfTheFieldOff() {
+        // to ISO and to EMV
+        fun met(tenths: Long) = off(tenths * ms / 10).limits.map { it.met }
+        assertEquals(listOf(false, false), met(40))
+        assertEquals(listOf(true, true), met(51))
+        assertEquals(listOf(true, true), met(100))
+        assertEquals(listOf(true, false), met(120))         // too long for a reset, too short for a power-off
+        assertEquals(listOf(true, true), met(150))
+        assertEquals("field off, power-off", off(20 * ms).limits[1].rule)
+        assertEquals(100 * ms, off(ms).limits[0].after)
+        // it was on: no limits
+        assertTrue(CaptureModel().also { it.addField(listOf(FieldChange(0, true, 5), FieldChange(9, false, 5))) }.rows.all { (it as Row.FieldRow).limits.isEmpty() })
+    }
+
+    @Test
+    fun firstCommand() {
+        fun broken(wait: Long): Int {
+            val m = CaptureModel()
+            m.addField(listOf(FieldChange(1000, true, 500)))
+            val s = Session()
+            s.t = 1000
+            s.open(wait.toInt())
+            m.add(s.out)
+            return (m.rows[1] as Row.FrameRow).limits.count { !it.met }
+        }
+        assertEquals(2, broken(3 * ms))
+        assertEquals(0, broken(6 * ms))
+        assertEquals(1, broken(30 * ms))
+    }
+
+    @Test
+    fun phases() {
+        val s = Session()
+        s.open(0)
+        s.reader("E080")
+        s.card("0578809002")
+        s.reader("0200B0000010")
+        s.card("029000")
+        s.reader("C2")
+        s.card("C2")
+        s.reader("5000")
+        s.open(200_000)
+        s.reader("3004")
+        val m = CaptureModel().also { it.add(s.out) }
+        val a = Phase.ACTIVATION
+        val p = Phase.PROTOCOL
+        assertEquals(listOf(a, a, a, a, p, p, p, p, null, a, a, null), m.rows.map { (it as Row.FrameRow).phase })
+        assertEquals(listOf(a, p, a), m.phases.map { it.phase })
+        // without a hole between them
+        assertEquals(m.phases[0].to, m.phases[1].from)
+
+        // it is over when the field goes
+        val m2 = CaptureModel()
+        val s2 = Session()
+        s2.open(0)
+        s2.reader("E080")
+        s2.card("0578809002")
+        m2.add(s2.out)
+        m2.addField(listOf(FieldChange(s2.t + 1, true, 5), FieldChange(s2.t + 1000, false, 5)))
+        s2.out = ByteArray(0)
+        s2.reader("0200B0000010", 100_000)
+        m2.add(s2.out)
+        assertEquals(null, (m2.rows.last() as Row.FrameRow).phase)
     }
 }

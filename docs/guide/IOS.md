@@ -36,6 +36,10 @@ ground, and an APDU in it a colour for each part. Tap a frame for what it says, 
 |---|---|
 | ![A change of the bit rate in the list](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/rate-frames.png) | ![The same on the timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/rate-timeline.png) |
 
+The light grounds: yellow while a card is activated, blue while the protocol of ISO/IEC 14443-4 is active. The timeline has them too.
+
+![Activation and protocol](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/phases-frames.png)
+
 ## APDUs
 
 Blocks put together to commands and responses. The small timeline goes to the one that you tap. Card numbers and PINs are masked unless you tick *Card numbers, PINs*.
@@ -63,9 +67,12 @@ allowed to start, ISO/IEC 14443 above the bars and EMV below, red where it came 
 within a capture only: they change with the place of the antenna and are no field strength. The list has a
 line when it comes or goes; between polling commands without an answer that is only counted. A `.trace` file has no place for it, *Save session* keeps it.
 
-| The field in the list | On the timeline |
-|---|---|
-| ![The field in the list](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-frames.png) | ![On the timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-timeline.png) |
+| The field in the list, filter `field` | On the timeline | Off times against the limits |
+|---|---|---|
+| ![The field in the list](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-frames.png) | ![On the timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-timeline.png) | ![Off times against the limits](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-limits.png) |
+
+Each time off is held against the limits: ISO/IEC 14443 5 ms or more, EMV 5.1 to 10 ms for a reset, 15 ms or more for a power-off. The first command
+after the field came has them too: 5 ms or more, for EMV 5.1 to 10 ms. Red is outside.
 
 ## Files and sharing
 

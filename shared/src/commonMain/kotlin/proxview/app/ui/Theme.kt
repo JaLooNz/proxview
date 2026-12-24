@@ -10,12 +10,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import proxview.core.trace.ByteRole
 import proxview.core.trace.CardType
+import proxview.core.trace.Phase
 
 /** Colours with a meaning. Reader and card differ in more than colour: arrows in the lists, lanes in the timeline. */
-class Marks(val reader: Color, val card: Color, val iso: Color, val emv: Color, val bad: Color, val warning: Color, val ground: Color, val field: Color, val types: Map<CardType, Color>)
+class Marks(val reader: Color, val card: Color, val iso: Color, val emv: Color, val bad: Color, val warning: Color, val ground: Color, val field: Color, val types: Map<CardType, Color>, val phases: Map<Phase, Color>)
 
-private val lightMarks = Marks(Color(0xFF1D5FA8), Color(0xFF0B6E4F), Color(0xFF7A4FB5), Color(0xFFB25E00), Color(0xFFB3261E), Color(0xFF8A5A00), Color(0xFFFAFCFB), Color(0xFFB3450B), mapOf(CardType.A to Color(0xFF00838F), CardType.B to Color(0xFFB0307A), CardType.F to Color(0xFF6D6A00)))
-private val darkMarks = Marks(Color(0xFF8DBDFF), Color(0xFF6FD6AE), Color(0xFFC6A6F2), Color(0xFFFFB366), Color(0xFFFF8A80), Color(0xFFFFCC66), Color(0xFF101413), Color(0xFFFFA071), mapOf(CardType.A to Color(0xFF5FD9E6), CardType.B to Color(0xFFFF93CB), CardType.F to Color(0xFFDDD75A)))
+private val lightMarks = Marks(Color(0xFF1D5FA8), Color(0xFF0B6E4F), Color(0xFF7A4FB5), Color(0xFFB25E00), Color(0xFFB3261E), Color(0xFF8A5A00), Color(0xFFFAFCFB), Color(0xFFB3450B), mapOf(CardType.A to Color(0xFF00838F), CardType.B to Color(0xFFB0307A), CardType.F to Color(0xFF6D6A00)), mapOf(Phase.ACTIVATION to Color(0xFFFFF4CC), Phase.PROTOCOL to Color(0xFFE0F2FF)))
+private val darkMarks = Marks(Color(0xFF8DBDFF), Color(0xFF6FD6AE), Color(0xFFC6A6F2), Color(0xFFFFB366), Color(0xFFFF8A80), Color(0xFFFFCC66), Color(0xFF101413), Color(0xFFFFA071), mapOf(CardType.A to Color(0xFF5FD9E6), CardType.B to Color(0xFFFF93CB), CardType.F to Color(0xFFDDD75A)), mapOf(Phase.ACTIVATION to Color(0xFF332C10), Phase.PROTOCOL to Color(0xFF12293A)))
 
 val LocalMarks = staticCompositionLocalOf { lightMarks }
 

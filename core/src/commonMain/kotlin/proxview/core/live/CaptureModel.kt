@@ -4,6 +4,7 @@ import proxview.core.apdu.Apdu
 import proxview.core.apdu.ApduAssembler
 import proxview.core.apdu.ApduDecoder
 import proxview.core.apdu.ApduText
+import proxview.core.timing.FieldRules
 import proxview.core.timing.TimingRules
 import proxview.core.timing.TimingWindow
 import proxview.core.trace.ApduSegments
@@ -16,6 +17,8 @@ import proxview.core.trace.FrameSegments
 import proxview.core.trace.FrameText
 import proxview.core.trace.Modulation
 import proxview.core.trace.ModulationRules
+import proxview.core.trace.Phase
+import proxview.core.trace.PhaseRules
 import proxview.core.trace.Segment
 import proxview.core.trace.TraceParser
 import proxview.core.trace.isPoll
@@ -31,6 +34,7 @@ sealed interface Row {
         val segments: List<Segment>,
         val text: FrameText,
         val modulation: Modulation,
+        val phase: Phase?,
         /** Carrier periods since the end of the frame before, null for the first one */
         val gap: Long?,
     ) : Row {
@@ -38,10 +42,10 @@ sealed interface Row {
     }
 
     /** Polling commands without an answer, counted instead of listed. `from` is the first of them */
-    data class PollRow(override val key: Int, val count: Int, val from: Long, val to: Long, val types: Set<CardType>, val fieldOffs: Int = 0) : Row
+    data class PollRow(override val key: Int, val count: Int, val from: Long, val to: Long, val types: Set<CardType>, val fieldOffs: Int = 0, val fieldBad: Int = 0) : Row
 
     /** The field of the reader came or went. `after`: how long it was the other way, null if that is not known */
-    class FieldRow(override val key: Int, val change: FieldChange, val after: Long?) : Row
+    class FieldRow(override val key: Int, val change: FieldChange, val after: Long?, val limits: List<TimingWindow>) : Row
 
     class NoteRow(override val key: Int, val text: String, val warning: Boolean) : Row
 }
@@ -70,6 +74,20 @@ class CaptureModel(
 
     /** All changes of the reader's field, in the order of their time. Empty if the firmware does not watch it */
     val field = ArrayList<FieldChange>()
+
+    /** The field was on or off, `limits` of the time that it was off */
+    class FieldTime(val from: Long, val to: Long, val on: Boolean, val limits: List<TimingWindow>)
+
+    /** Those that are over */
+    val fieldTimes = ArrayList<FieldTime>()
+
+    /** Where a card was activated, and where the protocol of part 4 ran */
+    class PhaseTime(val phase: Phase, val from: Long, val to: Long)
+
+    val phases = ArrayList<PhaseTime>()
+    private var phaseEnds = true
+    private val phaseRules = PhaseRules()
+    private val fieldRules = FieldRules()
     private var turned: FieldChange? = null        // the last one that came or went
 
     private val parser = TraceParser()
@@ -81,7 +99,7 @@ class CaptureModel(
     private val modulations = ModulationRules()
     private var nextKey = 0
 
-    private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val text: FrameText, val modulation: Modulation, val gap: Long?)
+    private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val text: FrameText, val modulation: Modulation, val phase: Phase?, val gap: Long?)
 
     private var held: Ready? = null
     private var lastEnd: Long? = null
@@ -128,7 +146,7 @@ class CaptureModel(
         if (frames++ == 0) start = minOf(f.start, field.firstOrNull()?.at ?: f.start)
         end = maxOf(end, f.end)
         if (f.crc == CrcState.BAD) crcErrors++
-        val limits = timing.next(f)
+        val limits = timing.next(f) + fieldRules.next(f)
         if (limits.any { !it.met }) limitsBroken++
         val apdu = assembler.add(f)
         val apduText = apdu?.let(text::decode)
@@ -139,7 +157,7 @@ class CaptureModel(
             apduBars += Timeline.apduBar(row)
         }
 
-        val ready = Ready(f, limits, FrameSegments.of(f, assembler.place), reader.read(f, assembler.place, apdu, apduText), modulations.next(f), lastEnd?.let { f.start - it })
+        val ready = Ready(f, limits, FrameSegments.of(f, assembler.place), reader.read(f, assembler.place, apdu, apduText), modulations.next(f), phaseRules.next(f), lastEnd?.let { f.start - it })
         lastEnd = f.end
         val change = ready.modulation.change != null
         if (change) rateChanges += RateChange(f.start, ready.modulation)
@@ -157,9 +175,23 @@ class CaptureModel(
     }
 
     private fun put(r: Ready) {
-        val row = Row.FrameRow(nextKey++, r.frame, r.limits, r.segments, r.text, r.modulation, r.gap)
+        val row = Row.FrameRow(nextKey++, r.frame, r.limits, r.segments, r.text, r.modulation, r.phase, r.gap)
         rows += row
+        phase(r.phase, r.frame)
         frameBars += Timeline.frameBar(row)
+    }
+
+    private fun phase(p: Phase?, f: Frame) {
+        val last = phases.lastOrNull()
+        val begins = !f.response && f.name in PhaseRules.POLLS
+        if (p != null && last != null && last.phase == p && !phaseEnds && !begins) {
+            phases[phases.lastIndex] = PhaseTime(p, last.from, f.end)
+        } else if (p != null) {
+            // the pause between the two belongs to the one before
+            if (last != null && !phaseEnds && !begins) phases[phases.lastIndex] = PhaseTime(last.phase, last.from, f.start)
+            phases += PhaseTime(p, f.start, f.end)
+        }
+        phaseEnds = p == null
     }
 
     private fun countHeld() {
@@ -192,9 +224,17 @@ class CaptureModel(
             if (before?.on == change.on) continue
             turned = change
             val after = before?.let { at - it.at }
+            val times = fieldRules.turn(change.on, at)
+            val bad = times.any { !it.met }
+            if (bad) limitsBroken++
+            if (before != null) fieldTimes += FieldTime(before.at, at, before.on, times)
+            if (!change.on) {
+                phaseRules.fieldOff()
+                phaseEnds = true
+            }
             val p = polls
             if (p != null && pollsAt < rows.size && rows[pollsAt] === p) {
-                if (!change.on) rows[pollsAt] = p.copy(fieldOffs = p.fieldOffs + 1).also { polls = it }
+                rows[pollsAt] = p.copy(fieldOffs = p.fieldOffs + if (change.on) 0 else 1, fieldBad = p.fieldBad + if (bad) 1 else 0).also { polls = it }
             } else if (held == null || !change.on) {
                 // it went after a command without an answer: that one is over
                 val alone = held != null
@@ -202,7 +242,7 @@ class CaptureModel(
                 if (alone) {
                     rows[pollsAt] = polls!!.copy(fieldOffs = 1).also { polls = it }
                 } else {
-                    rows += Row.FieldRow(nextKey++, change, after)
+                    rows += Row.FieldRow(nextKey++, change, after, times)
                 }
             }
         }
@@ -243,6 +283,8 @@ class CaptureModel(
         // one before it: how it was then
         val gone = field.indexOfFirst { it.at >= first }
         if (gone > 1) field.subList(0, gone - 1).clear()
+        fieldTimes.removeAll { it.to < first }
+        phases.removeAll { it.to < first }
         apduBars.subList(0, apduBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
     }
 

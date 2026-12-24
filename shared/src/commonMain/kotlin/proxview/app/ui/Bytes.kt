@@ -26,6 +26,7 @@ import proxview.core.live.Timeline
 import proxview.core.trace.ByteRole
 import proxview.core.trace.CardType
 import proxview.core.trace.Modulation
+import proxview.core.trace.Phase
 import proxview.core.trace.Segment
 import proxview.core.trace.hex
 
@@ -81,6 +82,17 @@ fun TypeMark(type: CardType) {
     )
 }
 
+/** What the light grounds of the list and the timeline mean. */
+@Composable
+fun PhaseMark(phase: Phase) {
+    Text(
+        phase.label,
+        Modifier.clip(RoundedCornerShape(4.dp)).background(LocalMarks.current.phases.getValue(phase)).padding(horizontal = 6.dp, vertical = 1.dp),
+        fontSize = 12.sp,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+
 /** How long it took, and how long nothing was sent before it. */
 @Composable
 fun Times(elapsed: Long, gap: Long?, response: Boolean, modulation: Modulation? = null) {
@@ -97,7 +109,7 @@ fun Times(elapsed: Long, gap: Long?, response: Boolean, modulation: Modulation? 
 private fun TimeMark(label: String, periods: Long, color: Color) = Mark("$label ${Timeline.length(periods.toDouble())}", color)
 
 @Composable
-private fun Mark(text: String, color: Color, strong: Boolean = false) {
+internal fun Mark(text: String, color: Color, strong: Boolean = false) {
     Text(
         text,
         Modifier.clip(RoundedCornerShape(4.dp)).background(if (strong) color else color.copy(alpha = 0.14f)).padding(horizontal = 5.dp, vertical = 1.dp),

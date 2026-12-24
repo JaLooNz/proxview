@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.swipe
@@ -429,15 +430,27 @@ class AppTest {
         val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
         val trace = ApduSample.trace()
         val end = CaptureModel().also { it.add(trace) }.end
-        val field = listOf(FieldChange(0, true, 380), FieldChange(60_000, true, 560), FieldChange(end + 10_000, false, 7), FieldChange(end + 80_000, true, 520))
+        val ms = 13_560L
+        // it goes twice: long enough, and too short
+        val field = listOf(
+            FieldChange(0, true, 380), FieldChange(60_000, true, 560), FieldChange(end + ms, false, 6), FieldChange(end + 7 * ms, true, 550),
+            FieldChange(end + 11 * ms, false, 5), FieldChange(end + 14 * ms, true, 540),
+        )
         state.importFile("field.pvsession", Session(trace, field = field).write())
         setContent { App(state) }
         waitForIdle()
         onNodeWithText("RF field on", substring = true).assertExists()
+        picture("phases-frames")
+        onNodeWithText("Filter: bytes, a name, type:B, reader, card, late, rate, field, crc").performTextInput("field")
+        waitForIdle()
+        onNodeWithText("EMV reset: 5.1 ms to 10.0 ms \u2713").assertExists()
+        onNodeWithText("EMV reset: 5.1 ms to 10.0 ms \u2717").assertExists()
         picture("field-frames")
         state.span = TimeSpan.around(state.model.start, state.model.end)
         state.tab = Tab.TIMELINE
         picture("field-timeline")
+        state.span = TimeSpan((end - 2 * ms).toDouble(), (end + 16 * ms).toDouble())
+        picture("field-limits")
         // no bars in this lane, a tap on it does nothing
         onNodeWithTag("chart").performTouchInput { click(Offset(centerX, bottom - 8f)) }
         waitForIdle()

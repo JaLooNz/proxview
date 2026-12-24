@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import proxview.core.trace.CardType
+import proxview.core.trace.Phase
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -128,10 +129,11 @@ fun TimelineScreen(state: AppState) {
             Text("Window ${Timeline.length(span.length)}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             for (t in CardType.entries) TypeMark(t)
         }
+        if (model.phases.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (p in Phase.entries) PhaseMark(p) }
         Chart(state, span, if (model.field.isEmpty()) WITHOUT_FIELD else ALL, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f).testTag("chart"))
         Overview(state, span, ::show, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(30.dp).testTag("overview"))
         Text(
-            "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. Its upper edge has the colour of its type, a line shows where the bit rate changes. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
+            "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. Its upper edge has the colour of its type, a line shows where the bit rate changes. The light grounds are the activation of a card and the protocol of part 4. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
             Modifier.padding(12.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -290,6 +292,14 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
         val x = { t: Double -> ((t - span.from) / span.length * size.width).toFloat() }
         val small = TextStyle(fontSize = 11.sp, color = scheme.onSurfaceVariant)
 
+        // what they are doing, behind all of it
+        for (p in model.phases) {
+            if (p.to < span.from || p.from > span.to) continue
+            val left = x(p.from.toDouble()).coerceIn(-4f, size.width + 4f)
+            val right = x(p.to.toDouble()).coerceIn(-4f, size.width + 4f)
+            drawRect(marks.phases.getValue(p.phase), Offset(left, axis), Size(maxOf(1f, right - left), size.height - axis))
+        }
+
         for (t in Timeline.ticks(span, maxOf(2, (size.width / 90.dp.toPx()).toInt()))) {
             drawLine(scheme.surfaceVariant, Offset(x(t.at), axis), Offset(x(t.at), size.height))
             label(measurer, t.label, small, x(t.at) + 3.dp.toPx(), 6.dp.toPx(), Float.MAX_VALUE)
@@ -300,6 +310,7 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
             drawLine(scheme.outlineVariant, Offset(0f, top), Offset(size.width, top))
             if (lane == Lane.FIELD) {
                 field(model.field, model.end, span, top, laneHeight, x, marks.field, small, measurer)
+                fieldTimes(model.fieldTimes, iso, emv, span, top, laneHeight, x, marks, measurer)
                 return@forEachIndexed
             }
             if (lane == Lane.TIMES) {
@@ -500,7 +511,6 @@ private fun DrawScope.field(changes: List<FieldChange>, end: Long, span: TimeSpa
         // many on one pixel: the first of them stands for all
         if (right - last < 0.5f) continue
         last = right
-        val text = if (c.on) "" else "off ${Timeline.length((to - c.at).toDouble())}"
         if (c.on) {
             val h = room * c.level / most
             drawRect(color.copy(alpha = 0.25f), Offset(left, floor - h), Size(right - left, h))
@@ -509,11 +519,34 @@ private fun DrawScope.field(changes: List<FieldChange>, end: Long, span: TimeSpa
             drawLine(color, Offset(left, floor), Offset(right, floor), 1.dp.toPx())
         }
         drawLine(color, Offset(left, floor - room), Offset(left, floor), 1f)
-        val layout = measurer.measure(text, TextStyle(fontSize = 10.sp, color = color), softWrap = false, maxLines = 1)
-        val seen = maxOf(left, 0f)
-        if (text.isNotEmpty() && layout.size.width + 6.dp.toPx() < minOf(right, size.width) - seen) {
-            drawText(layout, topLeft = Offset(seen + 3.dp.toPx(), floor - layout.size.height - 1.dp.toPx()))
+    }
+}
+
+/** How long the field was on and off, red where that is outside a limit, and the limits: when it may come again. */
+private fun DrawScope.fieldTimes(times: List<CaptureModel.FieldTime>, iso: Boolean, emv: Boolean, span: TimeSpan, top: Float, height: Float, x: (Double) -> Float, marks: Marks, measurer: TextMeasurer) {
+    val floor = top + height - 2.dp.toPx()
+    var last = Float.NEGATIVE_INFINITY
+    for (t in times) {
+        if (t.to < span.from || t.from > span.to) continue
+        val left = x(t.from.toDouble()).coerceIn(-4f, size.width + 4f)
+        val right = x(t.to.toDouble()).coerceIn(-4f, size.width + 4f)
+        if (right - last < 1f) continue
+        last = right
+        val shown = t.limits.filter { if (it.standard == Standard.ISO) iso else emv }
+        val bad = shown.any { !it.met }
+        if (!t.on) drawRect((if (bad) marks.bad else marks.field).copy(alpha = if (bad) 0.3f else 0.08f), Offset(left, floor - height * 0.6f), Size(maxOf(1f, right - left), height * 0.6f))
+        for (w in shown) {
+            val from = x(w.from.toDouble())
+            val to = w.to?.let { x(it.toDouble()) } ?: (maxOf(from, right) + 8.dp.toPx())
+            if (to - from < 2f) continue
+            val h = 4.dp.toPx()
+            val y = if (w.standard == Standard.ISO) floor - height * 0.6f - h - 1.dp.toPx() else floor - h
+            limit(if (!w.met) marks.bad else if (w.standard == Standard.ISO) marks.iso else marks.emv, from, to, y, h, open = w.to == null)
         }
+        val layout = measurer.measure("${if (t.on) "on" else "off"} ${Timeline.length((t.to - t.from).toDouble())}", TextStyle(fontSize = 10.sp, color = if (bad) marks.bad else marks.field), softWrap = false, maxLines = 1)
+        val seen = maxOf(left, 0f)
+        val room = minOf(right, size.width) - seen
+        if (layout.size.width + 4.dp.toPx() < room) drawText(layout, topLeft = Offset(seen + (room - layout.size.width) / 2, floor - height * 0.3f - layout.size.height / 2))
     }
 }
 

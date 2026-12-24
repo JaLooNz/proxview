@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +40,9 @@ import proxview.core.live.ApduRow
 import proxview.core.live.Row as LiveRow
 import proxview.core.live.Timeline
 import proxview.core.trace.CardType
+import proxview.core.timing.Standard
 import proxview.core.trace.CrcState
+import proxview.core.trace.Phase
 import proxview.core.trace.Frame
 import proxview.core.trace.hex
 
@@ -79,25 +83,28 @@ fun FramesScreen(state: AppState) {
         if (shown.isEmpty()) {
             Text(if (state.sniffing) "Nothing yet. Frames show up after the reader's first polling command." else "No frames", Modifier.padding(16.dp))
         }
+        if (state.model.phases.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (p in Phase.entries) PhaseMark(p) }
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             items(shown, key = { it.key }) { row ->
                 when (row) {
                     is LiveRow.FrameRow -> FrameItem(state, row)
                     is LiveRow.PollRow -> Text(
-                        "${row.count} polling commands without an answer, ${row.types.sorted().joinToString(", ") { it.short }}" + if (row.fieldOffs > 0) ", RF field off ${row.fieldOffs} times" else "",
+                        "${row.count} polling commands without an answer, ${row.types.sorted().joinToString(", ") { it.short }}" + if (row.fieldOffs > 0) ", RF field off ${row.fieldOffs} times" + (if (row.fieldBad > 0) ", ${row.fieldBad} of them outside the limits" else "") else "",
                         Modifier.fillMaxWidth().background(if (state.selectedFrame == row.key) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 6.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    is LiveRow.FieldRow -> Row(
+                    is LiveRow.FieldRow -> Column(
                         Modifier.fillMaxWidth().background(LocalMarks.current.field.copy(alpha = 0.12f)).clickable { state.showInTimeline(row.change.at - 135_600, row.change.at + 135_600) }.padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            (if (row.change.on) "\u25B2 RF field on" else "\u25BC RF field off") + (row.after?.let { ", was ${if (row.change.on) "off" else "on"} for ${Timeline.length(it.toDouble())}" } ?: ""),
-                            Modifier.weight(1f), color = LocalMarks.current.field, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                        Text("${ms(Frame.tenths(row.change.at) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                if (row.change.on) "\u25B2 RF field on" else "\u25BC RF field off",
+                                Modifier.weight(1f), color = LocalMarks.current.field, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                            Text("${ms(Frame.tenths(row.change.at) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        }
+                        FieldTimes(row)
                     }
                     is LiveRow.NoteRow -> Text(
                         row.text,
@@ -107,6 +114,23 @@ fun FramesScreen(state: AppState) {
                     )
                 }
             }
+        }
+    }
+}
+
+/** How long the field was the other way before, and what the standards say to that. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FieldTimes(row: LiveRow.FieldRow) {
+    val marks = LocalMarks.current
+    val after = row.after ?: return
+    FlowRow(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Mark("was ${if (row.change.on) "off" else "on"} ${Timeline.length(after.toDouble())}", marks.field, strong = true)
+        for (w in row.limits) {
+            val standard = if (w.standard == Standard.ISO) "ISO" else "EMV"
+            val to = w.to
+            val range = Timeline.length((w.from - w.after).toDouble()) + if (to == null) " or more" else " to " + Timeline.length((to - w.after).toDouble())
+            Mark("$standard ${w.rule.substringAfter(", ", "off")}: $range${if (w.met) " \u2713" else " \u2717"}", if (!w.met) marks.bad else if (w.standard == Standard.ISO) marks.iso else marks.emv)
         }
     }
 }
@@ -129,8 +153,9 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
     val f: Frame = row.frame
     val marks = LocalMarks.current
     val open = state.selectedFrame == row.key
+    val ground = row.phase?.let(marks.phases::getValue) ?: MaterialTheme.colorScheme.background
     Column(
-        Modifier.fillMaxWidth().background(if (open) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background)
+        Modifier.fillMaxWidth().background(if (open) MaterialTheme.colorScheme.surfaceVariant else ground)
             .clickable { state.toggleFrame(row.key) }.padding(horizontal = 12.dp, vertical = 5.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -148,6 +173,7 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
             Text(row.modulation.long, fontSize = 13.sp)
             row.modulation.longChange?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             for (l in row.text.details) Text(l, fontSize = 13.sp)
+            row.phase?.let { Text(it.title, fontSize = 13.sp) }
         } else {
             BytesText(f.data, row.segments, maxLines = 2)
         }
