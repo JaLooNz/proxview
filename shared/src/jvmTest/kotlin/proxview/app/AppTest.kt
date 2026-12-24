@@ -340,10 +340,8 @@ class AppTest {
             assertEquals(Tab.TIMELINE, state.tab)
             assertEquals(400_000.0, state.span!!.from, 1.0)
         }
-        chart.performTouchInput {
-            down(Offset(600f, 200f))
-            advanceEventTime(800)
-        }
+        chart.performTouchInput { down(Offset(600f, 200f)) }
+        mainClock.advanceTimeBy(1000)
         waitForIdle()
         chart.performTouchInput { repeat(20) { moveBy(Offset(-10f, 0f)) } }
         picture("tap-hold")
@@ -356,11 +354,9 @@ class AppTest {
         fun drag(hold: Boolean): Double {
             state.span = TimeSpan(400_000.0, 800_000.0)
             waitForIdle()
-            strip.performTouchInput {
-                down(Offset(300f, 10f))
-                if (hold) advanceEventTime(800)
-            }
-            if (hold) waitForIdle()
+            strip.performTouchInput { down(Offset(300f, 10f)) }
+            if (hold) mainClock.advanceTimeBy(1000)
+            waitForIdle()
             val before = state.span!!.from
             strip.performTouchInput {
                 repeat(10) { moveBy(Offset(10f, 0f)) }
