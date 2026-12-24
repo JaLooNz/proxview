@@ -24,6 +24,8 @@ reader and card. Then **Start**, or tick *Start by itself when connected* before
 With a battery module the level of its battery stands under the name of the device. It is read every 30 seconds, but not during a capture, which any
 command would end.
 
+**Proxmark 3:** not with iPhone and iPad, it has USB only.
+
 ## Frames
 
 Each line is a frame: who sent it, its type (A, B or FeliCa, also called type C), its name, when. Below it the gap before it, how long it took, and its

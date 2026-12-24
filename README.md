@@ -6,6 +6,9 @@ timeline against the time limits of ISO/IEC 14443 and EMV, and export.
 It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, B and FeliCa sniffer that sends live frames, branch
 [`pm5-sniff-live-field`](https://github.com/JaLooNz/proxmark3/tree/pm5-sniff-live-field). `pm5-sniff-live-wireless` works too, without the RF field.
 
+A Proxmark 3 with a current firmware works in a basic way, over USB: one type at a time (A, B or FeliCa), and the frames show up after *Stop*, as many as
+fit in its memory. There is no live view, RF field, battery or higher bit rate. The times of its type B captures are estimates, so they have no limits.
+
 **State: tested with simulated devices and signals only, not with a real Proxmark 5 yet.**
 
 | | USB | Bluetooth LE | Wi-Fi | Share |

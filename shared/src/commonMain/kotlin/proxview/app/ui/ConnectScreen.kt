@@ -39,7 +39,7 @@ fun ConnectScreen(state: AppState) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Connect to a Proxmark 5", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth())
+        Text("Connect to a Proxmark", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth())
         if (state.reconnecting) {
             Card(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

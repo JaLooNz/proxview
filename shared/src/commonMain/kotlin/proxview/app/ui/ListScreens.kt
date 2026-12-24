@@ -81,7 +81,7 @@ fun FramesScreen(state: AppState) {
             if (state.sniffing) CheckRow("Follow", state.follow) { state.follow = it }
         }
         if (shown.isEmpty()) {
-            Text(if (state.sniffing) "Nothing yet. Frames show up after the reader's first polling command." else "No frames", Modifier.padding(16.dp))
+            Text(if (state.sniffing && state.single) "The frames come after Stop." else if (state.sniffing) "Nothing yet. Frames show up after the reader's first polling command." else "No frames", Modifier.padding(16.dp))
         }
         if (state.model.phases.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (p in Phase.entries) PhaseMark(p) }
         LazyColumn(Modifier.fillMaxSize(), state = list) {

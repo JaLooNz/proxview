@@ -1,6 +1,7 @@
 package proxview.core.device
 
 import proxview.core.live.FieldChange
+import proxview.core.trace.CardType
 import proxview.core.trace.Crc
 import proxview.core.trace.u16
 import proxview.core.trace.u32
@@ -16,6 +17,13 @@ object Cmd {
     const val BATTERY = 0x0184
     const val HF_SNIFF_AB = 0x1424
     const val HF_SNIFF_AB_LIVE = 0x1425
+
+    // the sniffers for one type, and the trace afterwards
+    const val HF_SNIFF_B = 0x0382
+    const val HF_SNIFF_A = 0x0383
+    const val HF_SNIFF_FELICA = 0x03A1
+    const val DOWNLOAD = 0x0207
+    const val DOWNLOADED = 0x0208
 
     const val SNIFF_FELICA = 0x01
     const val SNIFF_LIVE = 0x02
@@ -101,6 +109,9 @@ class Capabilities(d: ByteArray) {
     val version = if (d.isNotEmpty()) d.u8(0) else 0
     val isPm5 = bit(d, 12, 4)
     val hfSniff = bit(d, 10, 4)
+
+    /** What a sniffer for one type is there for */
+    val types = listOfNotNull(CardType.A.takeIf { bit(d, 10, 6) }, CardType.B.takeIf { bit(d, 10, 7) }, CardType.F.takeIf { bit(d, 11, 1) })
 
     private fun bit(d: ByteArray, i: Int, n: Int) = i < d.size && d.u8(i) ushr n and 1 != 0
 }

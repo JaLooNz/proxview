@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import proxview.app.AppState
 import proxview.app.Tab
 import proxview.core.device.DeviceState
+import proxview.core.trace.CardType
 
 @Composable
 fun App(state: AppState) {
@@ -93,6 +95,13 @@ private fun Tabs(state: AppState) {
 }
 
 @Composable
+private fun TypeChoice(state: AppState) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (t in state.types) FilterChip(state.type == t, { state.chooseType(t) }, { Text(if (t == CardType.F) t.short else t.title) })
+    }
+}
+
+@Composable
 private fun StatusBar(state: AppState) {
     val marks = LocalMarks.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -100,7 +109,7 @@ private fun StatusBar(state: AppState) {
             val text = when (state.deviceState) {
                 DeviceState.CONNECTING -> "Connecting to ${state.device?.name}"
                 DeviceState.READY -> "${state.device?.name} is ready"
-                DeviceState.SNIFFING -> "Capturing"
+                DeviceState.SNIFFING -> if (state.single) "Capturing ${state.type.title}" else "Capturing"
                 DeviceState.STOPPING -> "Getting the last frames"
                 DeviceState.CLOSED -> if (state.title.isEmpty()) "Not connected" else state.title
             }
@@ -138,7 +147,7 @@ private fun StatusBar(state: AppState) {
         }
         if (!state.sniffing && (state.deviceState == DeviceState.READY || state.title.isNotEmpty())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.deviceState == DeviceState.READY) CheckRow("FeliCa as well", state.felica, state::chooseFelica)
+                if (state.deviceState == DeviceState.READY) if (state.single) TypeChoice(state) else CheckRow("FeliCa as well", state.felica, state::chooseFelica)
                 Spacer(Modifier.weight(1f))
                 if (state.title.isNotEmpty()) {
                     TextButton(onClick = { state.cutNow() }) { Text("Cut") }
@@ -147,6 +156,9 @@ private fun StatusBar(state: AppState) {
             }
         }
         if (state.sessionNote.isNotEmpty()) Text(state.sessionNote, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+        if (state.single && state.deviceState != DeviceState.CLOSED) {
+            Text("This Proxmark listens to one type at a time. The frames show up after Stop.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (state.sniffing) {
             val s = state.signal
             val warning = when {

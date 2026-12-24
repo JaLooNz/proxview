@@ -26,6 +26,13 @@ reader and card. Then **Start**, or tick *Start by itself when connected* before
 With a battery module the level of its battery stands under the name of the device. It is read every 30 seconds, but not during a capture, which any
 command would end.
 
+**Proxmark 3:** plug it in over USB, with a current firmware. Choose type A, type B or FeliCa before *Start*. The frames show up after *Stop*: there is no live view
+and no RF field. It ends by itself when its memory is full. The times of type B are estimates, the limits are left out there.
+
+| Choose the type | While it listens | After Stop |
+|---|---|---|
+| ![Choose the type](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/older-ready.png) | ![While it listens](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/older-capture.png) | ![After Stop](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/older-frames.png) |
+
 ## Frames
 
 Each line is a frame: who sent it, its type (A, B or FeliCa, also called type C), its name, when. Below it the gap before it, how long it took, and its

@@ -12,6 +12,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import proxview.core.live.FieldChange
+import proxview.core.trace.CardType
+import proxview.core.trace.u32
 import proxview.core.transport.LinkException
 import proxview.core.transport.Transport
 
@@ -38,7 +40,7 @@ interface CaptureListener {
 }
 
 /**
- * The HF sniffer of a Proxmark 5: connects over any transport, starts and stops the live capture of the combined
+ * The HF sniffer of a Proxmark: connects over any transport, starts and stops. With a Proxmark 5 it is the live capture of the combined
  * ISO/IEC 14443 A and B and FeliCa sniffer.
  */
 class SnifferClient(private val transport: Transport, private val scope: CoroutineScope) {
@@ -54,6 +56,8 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
     private val signal = SignalMonitor()
     private val sending = Mutex()
     private var live = false
+    private var download: Download? = null
+    private var fetching: Job? = null
     private var sequence = 0L
     private var lost = 0L
 
@@ -64,9 +68,9 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
             job = scope.launch(start = CoroutineStart.UNDISPATCHED) { receive() }
             // a device that wakes up can miss the first one
             val answer = (1..3).firstNotNullOfOrNull { request(Cmd.CAPABILITIES, 1500) }
-                ?: throw LinkException("No answer. Is this a Proxmark 5, and is no other program connected to it?")
+                ?: throw LinkException("No answer. Is this a Proxmark, and is no other program connected to it?")
             capabilities = Capabilities(answer.data).also {
-                if (!it.isPm5) throw LinkException("This is not a Proxmark 5. Its sniffer is needed for live captures")
+                if (!it.isPm5 && it.types.isEmpty()) throw LinkException("The firmware of this Proxmark has no HF sniffer")
             }
             _state.value = DeviceState.READY
         } catch (e: Throwable) {
@@ -87,14 +91,18 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
         }
     }
 
-    private suspend fun request(cmd: Int, timeoutMs: Long): Packet? {
+    private suspend fun request(cmd: Int, timeoutMs: Long, data: ByteArray = ByteArray(0)): Packet? {
         val answer = CompletableDeferred<Packet>()
         waiting = cmd to answer
-        transport.write(Packets.command(cmd))
+        transport.write(Packets.command(cmd, data))
         return withTimeoutOrNull(timeoutMs) { answer.await() }.also { waiting = null }
     }
 
-    suspend fun start(felica: Boolean, listener: CaptureListener) {
+    /** Older hardware: one type at a time, and the frames come at the end, out of the memory of the device */
+    val single get() = capabilities?.isPm5 == false
+
+    /** `type`: for older hardware. `felica`: for the Proxmark 5, besides A and B */
+    suspend fun start(felica: Boolean, listener: CaptureListener, type: CardType = CardType.A) {
         // an answer that is on its way comes first
         sending.withLock { }
         check(_state.value == DeviceState.READY) { "not ready" }
@@ -105,7 +113,17 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
         signal.reset()
         _state.value = DeviceState.SNIFFING
         try {
-            transport.write(Packets.command(Cmd.HF_SNIFF_AB, byteArrayOf((Cmd.SNIFF_LIVE or if (felica) Cmd.SNIFF_FELICA else 0).toByte())))
+            transport.write(
+                if (!single) {
+                    Packets.command(Cmd.HF_SNIFF_AB, byteArrayOf((Cmd.SNIFF_LIVE or if (felica) Cmd.SNIFF_FELICA else 0).toByte()))
+                } else {
+                    when (type) {
+                        CardType.A -> Packets.command(Cmd.HF_SNIFF_A, ByteArray(1))
+                        CardType.B -> Packets.command(Cmd.HF_SNIFF_B)
+                        CardType.F -> Packets.command(Cmd.HF_SNIFF_FELICA, ByteArray(4))
+                    }
+                },
+            )
         } catch (e: Throwable) {
             finish("The link broke: ${e.message}")
             throw e
@@ -126,6 +144,7 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
         if (was == DeviceState.READY) runCatching { transport.write(Packets.command(Cmd.QUIT_SESSION)) }
         runCatching { transport.close() }
         job?.cancel()
+        fetching?.cancel()
         if (was == DeviceState.SNIFFING || was == DeviceState.STOPPING) finish("Disconnected")
     }
 
@@ -141,6 +160,7 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
         if (_state.value == DeviceState.CLOSED) return
         val sniffing = _state.value == DeviceState.SNIFFING || _state.value == DeviceState.STOPPING
         _state.value = DeviceState.CLOSED
+        fetching?.cancel()
         if (sniffing) finish("The connection was lost" + if (error == null) "" else ": $error")
         runCatching { transport.close() }
     }
@@ -148,6 +168,12 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
     private fun handle(p: Packet) {
         waiting?.let { (cmd, answer) -> if (p.command == cmd) answer.complete(p) }
         when (p.command) {
+            Cmd.HF_SNIFF_A, Cmd.HF_SNIFF_B, Cmd.HF_SNIFF_FELICA -> if (single && fetching == null && (_state.value == DeviceState.SNIFFING || _state.value == DeviceState.STOPPING)) {
+                val stopped = _state.value == DeviceState.STOPPING
+                _state.value = DeviceState.STOPPING
+                fetching = scope.launch { fetch(stopped) }
+            }
+            Cmd.DOWNLOADED -> download?.let { if (p.data.size > 4) it.put(p.data) }
             Cmd.HF_SNIFF_AB_LIVE -> LivePacket.of(p)?.let(::live)
             Cmd.DEBUG_PRINT -> if (p.data.size > 2) listener?.message(plain(p.data.copyOfRange(2, p.data.size).decodeToString()))
             Cmd.HF_SNIFF_AB -> if (_state.value == DeviceState.SNIFFING || _state.value == DeviceState.STOPPING) {
@@ -162,6 +188,59 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
                 )
             }
         }
+    }
+
+    /** Parts of the trace of an older device, each with its place in front */
+    private class Download(size: Int) {
+        val bytes = ByteArray(size)
+        var got = 0
+
+        fun put(d: ByteArray) {
+            val at = d.u32(0)
+            val n = d.size - 4
+            if (at + n > bytes.size) return
+            d.copyInto(bytes, at.toInt(), 4)
+            got += n
+        }
+    }
+
+    private suspend fun fetch(stopped: Boolean) {
+        var error: String? = null
+        try {
+            if (!stopped) listener?.message("The device stopped by itself: its memory is full, or its button was pressed")
+            // the answer has the length of the trace, whatever was asked for
+            val size = length(1)
+            if (size == null) {
+                error = "The trace did not come. This needs a current firmware on the device"
+            } else if (size > 0) {
+                var d: Download? = null
+                for (i in 1..2) {
+                    d = Download(size)
+                    download = d
+                    length(size)
+                    if (d.got == size) break
+                }
+                if (d != null && d.got == size) listener?.records(d.bytes) else error = "The trace did not come as a whole"
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = "The link broke: ${e.message}"
+        } finally {
+            download = null
+            fetching = null
+        }
+        if (_state.value != DeviceState.STOPPING) return
+        _state.value = DeviceState.READY
+        finish(error)
+    }
+
+    /** Asks for the first `bytes` of the memory. The length of the trace in it, null without an answer */
+    private suspend fun length(bytes: Int): Int? {
+        val ask = ByteArray(8)
+        for (i in 0..3) ask[4 + i] = (bytes shr 8 * i).toByte()
+        val d = request(Cmd.DOWNLOAD, 4000L + bytes / 20, ask)?.data ?: return null
+        return if (d.size == 8) d.u32(4).takeIf { it < 1 shl 20 }?.toInt() else null
     }
 
     private fun live(p: LivePacket) {

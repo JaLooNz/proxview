@@ -62,6 +62,8 @@ class CaptureModel(
     val apdus: MutableList<ApduRow> = ArrayList(),
     private val limit: Int = 50_000,
     showCardNumbers: Boolean = false,
+    /** False if the times of the capture are too rough for limits */
+    private val exact: Boolean = true,
 ) {
     /** For the timeline, in the order of their start. Every frame has one, those that are only counted as well */
     val frameBars = ArrayList<Bar>()
@@ -147,7 +149,7 @@ class CaptureModel(
         if (frames++ == 0) start = minOf(f.start, field.firstOrNull()?.at ?: f.start)
         end = maxOf(end, f.end)
         if (f.crc == CrcState.BAD) crcErrors++
-        val limits = timing.next(f) + fieldRules.next(f)
+        val limits = if (exact) timing.next(f) + fieldRules.next(f) else emptyList()
         if (limits.any { !it.met }) limitsBroken++
         val apdu = assembler.add(f)
         val apduText = apdu?.let(text::decode)

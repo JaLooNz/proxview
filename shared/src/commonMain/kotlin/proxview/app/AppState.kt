@@ -30,6 +30,7 @@ import proxview.core.log.TransactionSplitter
 import proxview.core.share.OpenShare
 import proxview.core.share.SharedFile
 import proxview.core.share.Sharer
+import proxview.core.trace.CardType
 import proxview.core.transport.DeviceRef
 import proxview.core.transport.LinkKind
 import proxview.core.transport.LinkProvider
@@ -73,6 +74,14 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     var lostPackets by mutableStateOf(0L)
         private set
     var felica by mutableStateOf(platform.setting("felica") != "false")
+        private set
+
+    /** Older hardware: one type at a time, the frames come after the end */
+    var single by mutableStateOf(false)
+        private set
+    var types by mutableStateOf(emptyList<CardType>())
+        private set
+    var type by mutableStateOf(CardType.entries.firstOrNull { it.name == platform.setting("type") } ?: CardType.A)
         private set
 
     /** Starts by itself once connected, and connects again after the link broke */
@@ -182,7 +191,10 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         note("Connected to ${ref.name} over ${ref.kind.label}")
         if (ref.kind == LinkKind.WIFI) platform.putSetting("wifi", ref.id)
         link = provider to ref
-        battery = c.battery()
+        single = c.single
+        types = c.capabilities?.types.orEmpty()
+        if (single && type !in types) type = types.first()
+        battery = if (single) null else c.battery()
         watchBattery(c)
         if (automatic && c.state.value == DeviceState.READY) begin(c)
     }
@@ -271,12 +283,17 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         platform.putSetting("felica", on.toString())
     }
 
+    fun chooseType(t: CardType) {
+        type = t
+        platform.putSetting("type", t.name)
+    }
+
     fun start(): Job = launch { client?.let { begin(it) } }
 
     private suspend fun begin(c: SnifferClient) {
         again = link
         val stamp = platform.store.stamp()
-        val name = "hf-$stamp.trace"
+        val name = (if (!single) "hf" else if (type == CardType.B) ROUGH else "pm3-${type.short.lowercase()}") + "-$stamp.trace"
         clear(name)
         file = try {
             platform.store.create(name)
@@ -295,7 +312,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         follow = true
         platform.captureRunning(true)
         note("Capture $name started")
-        c.start(felica, this)
+        c.start(felica, this, type)
     }
 
     fun stop(): Job = launch {
@@ -403,7 +420,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     private fun clear(name: String) {
         rows.clear()
         apdus.clear()
-        model = CaptureModel(rows, apdus, showCardNumbers = showCardNumbers)
+        model = CaptureModel(rows, apdus, showCardNumbers = showCardNumbers, exact = !name.startsWith(ROUGH))
         title = name
         sessionNote = ""
         transactions = 0
@@ -616,4 +633,6 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     }
 }
 
+/** Begins the names of captures whose times are estimates: type B of older hardware. Files have no other place for it */
+private const val ROUGH = "pm3-b"
 private const val BATTERY_MS = 30_000L

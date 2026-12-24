@@ -71,6 +71,9 @@ private class PlayedDevice : Transport, LinkProvider {
     override val incoming: Flow<ByteArray> get() = out.receiveAsFlow()
     var wire = sample("session.wire")
 
+    /** A Proxmark 3 with this in its memory */
+    var old: ByteArray? = null
+
     fun breakDown() {
         out.close(LinkException("out of range"))
     }
@@ -91,11 +94,18 @@ private class PlayedDevice : Transport, LinkProvider {
 
     override suspend fun write(data: ByteArray) {
         when (val cmd = data[6].toInt() and 0xFF or (data[7].toInt() and 0xFF shl 8)) {
-            0x0112 -> reply(cmd, sample("capabilities.bin"))
+            0x0112 -> reply(cmd, sample("capabilities.bin").also { if (old != null) it[12] = 0 })
             // 82 %, charging
             0x0184 -> reply(cmd, byteArrayOf(1, 1, 82, 0) + ByteArray(13) + byteArrayOf(2, 100))
             0x1424 -> out.trySend(wire)
-            0x0118 -> reply(0x1424)
+            0x0118 -> reply(if (old != null) 0x0383 else 0x1424)
+            0x0207 -> {
+                fun le(v: Int) = ByteArray(4) { (v shr 8 * it).toByte() }
+                val n = (0..3).sumOf { (data[12 + it].toInt() and 0xFF) shl 8 * it }
+                val trace = old!!
+                for (at in 0 until n step 620) reply(0x0208, le(at) + trace.copyOfRange(at, minOf(at + 620, n)))
+                reply(cmd, le(n) + le(trace.size))
+            }
         }
     }
 }
@@ -217,6 +227,35 @@ class AppTest {
     }
 
     /** Records without a button, cuts, and connects again after the link broke. */
+    /** One type at a time, the frames at the end. */
+    @Test
+    fun olderHardware() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val platform = TestPlatform()
+        val state = AppState(platform, CoroutineScope(OneAtATime()))
+        (platform.links[0] as PlayedDevice).old = ApduSample.trace()
+        setContent { App(state) }
+        onNodeWithText("Test device").performClick()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
+        waitForIdle()
+        onNodeWithText("Type B").performClick()
+        waitForIdle()
+        assertEquals(CardType.B, state.type)
+        onNodeWithText("Type A").performClick()
+        waitForIdle()
+        picture("older-ready")
+        onNodeWithText("Start").performClick()
+        waitForIdle()
+        onNodeWithText("Capturing Type A").assertExists()
+        assertEquals(0, state.model.frames)
+        picture("older-capture")
+        onNodeWithText("Stop").performClick()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY && state.model.frames > 0 }
+        waitForIdle()
+        assertEquals(10, state.model.frames)
+        assertTrue(state.title.startsWith("pm3-a-"))
+        picture("older-frames")
+    }
+
     @Test
     fun automaticRecording() = runDesktopComposeUiTest(width = 420, height = 860) {
         val platform = TestPlatform()

@@ -19,6 +19,8 @@ import proxview.core.device.Packets
 import proxview.core.device.SignalState
 import proxview.core.device.SnifferClient
 import proxview.core.device.Battery
+import proxview.core.trace.CardType
+import proxview.core.trace.hex
 import proxview.core.trace.unhex
 import proxview.core.live.CaptureModel
 import proxview.core.live.FieldChange
@@ -206,10 +208,88 @@ class SnifferClientTest {
         assertTrue("does not send live frames" in run(FakeDevice(ByteArray(0))).error!!)
     }
 
+    /** A Proxmark 3: it answers with its trace, in parts of 620 bytes. */
+    private class OldDevice(val trace: ByteArray, val alone: Boolean = false, val lose: Int = 0) : Transport {
+        override val device = DeviceRef(LinkKind.USB, "x", "x")
+        private val out = Channel<ByteArray>(Channel.UNLIMITED)
+        override val incoming: Flow<ByteArray> = out.consumeAsFlow()
+        var sniff: ByteArray? = null
+        var downloads = 0
+
+        private fun reply(cmd: Int, d: ByteArray = ByteArray(0)) {
+            val n = d.size or 0x8000
+            out.trySend("PM3b".encodeToByteArray() + byteArrayOf(n.toByte(), (n shr 8).toByte(), 0, -1, cmd.toByte(), (cmd shr 8).toByte()) + d + "b3".encodeToByteArray())
+        }
+
+        private fun le(v: Int) = ByteArray(4) { (v shr 8 * it).toByte() }
+        override suspend fun open() {}
+        override suspend fun close() { out.close() }
+        override suspend fun write(data: ByteArray) {
+            val cmd = data[6].toInt() and 0xFF or (data[7].toInt() and 0xFF shl 8)
+            when (cmd) {
+                Cmd.CAPABILITIES -> reply(cmd, resource("capabilities.bin").also { it[12] = 0 })
+                Cmd.HF_SNIFF_A, Cmd.HF_SNIFF_B, Cmd.HF_SNIFF_FELICA -> {
+                    sniff = data.copyOfRange(4, data.size - 2)
+                    if (alone) reply(cmd)
+                }
+                Cmd.BREAK_LOOP -> reply(sniff!!.let { it[2].toInt() and 0xFF or (it[3].toInt() shl 8) })
+                Cmd.DOWNLOAD -> {
+                    assertEquals(8 + 8 + 2, data.size)
+                    val n = (0..3).sumOf { (data[12 + it].toInt() and 0xFF) shl 8 * it }
+                    downloads++
+                    // the memory goes on behind the trace
+                    for (at in 0 until n step 620) if (at == 0 || downloads > lose + 1) {
+                        reply(Cmd.DOWNLOADED, le(at) + ByteArray(minOf(620, n - at)) { trace.getOrElse(at + it) { 0x55 } })
+                    }
+                    reply(cmd, le(n) + le(trace.size))
+                }
+            }
+        }
+    }
+
+    private fun old(d: OldDevice, type: CardType, stop: Boolean = true): Recorder = runBlocking {
+        val r = Recorder()
+        val c = SnifferClient(d, this)
+        withTimeout(20_000) {
+            c.connect()
+            assertTrue(c.single)
+            c.start(true, r, type)
+            if (stop) c.stop()
+            while (!r.done) delay(5)
+            assertEquals(DeviceState.READY, c.state.value)
+            c.close()
+        }
+        r
+    }
+
+    @Test
+    fun oneTypeOnOlderHardware() {
+        val trace = resource("session.trace")
+        val a = OldDevice(trace)
+        val r = old(a, CardType.A)
+        assertNull(r.error)
+        assertContentEquals(trace, r.bytes)
+        assertEquals("0180830300", a.sniff!!.hex(""))
+        val b = OldDevice(ByteArray(0))
+        assertEquals(0, old(b, CardType.B).model.frames)
+        assertEquals("00808203", b.sniff!!.hex(""))
+        val f = OldDevice(trace, alone = true)
+        val rf = old(f, CardType.F, stop = false)
+        assertEquals("0480A10300000000", f.sniff!!.hex(""))
+        assertContentEquals(trace, rf.bytes)
+        assertTrue(rf.model.rows.any { it is Row.NoteRow && "by itself" in it.text })
+        // a part gets lost: once it asks again, twice it says so
+        assertContentEquals(trace, old(OldDevice(trace, lose = 1), CardType.A).bytes)
+        val bad = old(OldDevice(trace, lose = 2), CardType.A)
+        assertEquals(0, bad.bytes.size)
+        assertTrue("as a whole" in bad.error!!)
+    }
+
     @Test
     fun otherDevices() {
-        val noPm5 = resource("capabilities.bin").also { it[12] = 0 }
-        assertFailsWith<LinkException> { run(FakeDevice(ByteArray(0), noPm5)) }
+        // none with an HF sniffer
+        val none = resource("capabilities.bin").also { for (i in 10..12) it[i] = 0 }
+        assertFailsWith<LinkException> { run(FakeDevice(ByteArray(0), none)) }
         assertFailsWith<LinkException> { run(FakeDevice(ByteArray(0), silent = true)) }
     }
 
