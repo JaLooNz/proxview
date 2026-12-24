@@ -19,6 +19,7 @@ import proxview.core.device.Packets
 import proxview.core.device.SignalState
 import proxview.core.device.SnifferClient
 import proxview.core.live.CaptureModel
+import proxview.core.live.FieldChange
 import proxview.core.live.Row
 import proxview.core.transport.DeviceRef
 import proxview.core.transport.LinkException
@@ -75,6 +76,7 @@ private class Recorder : CaptureListener {
         bytes += records
         model.add(records)
     }
+    override fun field(changes: List<FieldChange>) = model.addField(changes)
     override fun message(text: String) = model.note(text)
     override fun signal(state: SignalState) {
         signal = state
@@ -112,6 +114,17 @@ class SnifferClientTest {
         assertContentEquals(resource("session.trace"), r.bytes)
         assertEquals(0L to 0L, r.lost)
         assertTrue(r.signal!!.good)
+    }
+
+    /** A packet without records, the changes of the field behind its head. */
+    @Test
+    fun field() {
+        val data = ByteArray(20) + byteArrayOf(0x46, 2, 100, 0, 0, 0, 0x08, 0x82.toByte(), 0, 1, 0, 0, 5, 0, 0)
+        val n = data.size or 0x8000
+        val packet = "PM3b".encodeToByteArray() + byteArrayOf(n.toByte(), (n shr 8).toByte(), 0, 0, 0x25, 0x14) + data + "b3".encodeToByteArray()
+        val r = run(FakeDevice(packet))
+        assertNull(r.error)
+        assertEquals(listOf(FieldChange(100, true, 5200), FieldChange(256, false, 50)), r.model.field)
     }
 
     @Test

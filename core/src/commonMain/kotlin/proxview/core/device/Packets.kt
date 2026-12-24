@@ -1,5 +1,6 @@
 package proxview.core.device
 
+import proxview.core.live.FieldChange
 import proxview.core.trace.Crc
 import proxview.core.trace.u16
 import proxview.core.trace.u32
@@ -115,6 +116,8 @@ class LivePacket private constructor(
     val levelA: Int,
     val levelB: Int,
     val records: ByteArray,
+    /** Times still with the 32 bits of the device */
+    val field: List<FieldChange>,
 ) {
     companion object {
         private const val HEAD = 20
@@ -124,7 +127,7 @@ class LivePacket private constructor(
             if (d.size < HEAD) return null
             val n = d.u16(18)
             if (HEAD + n > d.size) return null
-            return LivePacket(d.u32(0), d.u32(4), d.u32(8), d.u32(12), d.u8(16), d.u8(17), d.copyOfRange(HEAD, HEAD + n))
+            return LivePacket(d.u32(0), d.u32(4), d.u32(8), d.u32(12), d.u8(16), d.u8(17), d.copyOfRange(HEAD, HEAD + n), FieldChange.of(d.copyOfRange(HEAD + n, d.size)))
         }
     }
 }

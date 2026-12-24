@@ -1,5 +1,7 @@
 package proxview.core.log
 
+import proxview.core.live.FieldChange
+
 /**
  * A capture with everything around it: a note, where one was in it, the log. The file is lines of `key=value`, an
  * empty line, then the trace as it is. Readers skip keys that they do not know.
@@ -18,6 +20,8 @@ class Session(
     val lostFrames: Long = 0,
     val lostPackets: Long = 0,
     val log: List<Line> = emptyList(),
+    /** Changes of the reader's field, the trace has no place for them */
+    val field: List<FieldChange> = emptyList(),
 ) {
     class Line(val stamp: String, val text: String, val warning: Boolean)
 
@@ -35,6 +39,7 @@ class Session(
             put("apdu", apdu)
             put("lost-frames", lostFrames)
             put("lost-packets", lostPackets)
+            put("field", field.joinToString(" ") { "${it.at}:${if (it.on) 1 else 0}:${it.millivolts}" })
             for (l in log) put(if (l.warning) "warning" else "log", "${l.stamp} ${l.text}")
             append("trace-bytes=").append(trace.size).append("\n\n")
         }
@@ -83,7 +88,13 @@ class Session(
                 data.copyOfRange(p, p + n), map["capture"] ?: "", map["note"] ?: "", map["tab"] ?: "", span?.let { it[0] to it[1] },
                 map["frame"]?.toIntOrNull(), map["apdu"]?.toIntOrNull(),
                 map["lost-frames"]?.toLongOrNull() ?: 0, map["lost-packets"]?.toLongOrNull() ?: 0, log,
+                map["field"]?.split(' ')?.mapNotNull(::change) ?: emptyList(),
             )
+        }
+
+        private fun change(s: String): FieldChange? {
+            val p = s.split(':').mapNotNull { it.toLongOrNull() }
+            return if (p.size == 3) FieldChange(p[0], p[1] != 0L, p[2].toInt()) else null
         }
 
         private fun escape(s: String) = s.replace("\\", "\\\\").replace("\r", "").replace("\n", "\\n")

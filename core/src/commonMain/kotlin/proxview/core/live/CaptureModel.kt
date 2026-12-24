@@ -38,7 +38,10 @@ sealed interface Row {
     }
 
     /** Polling commands without an answer, counted instead of listed. `from` is the first of them */
-    data class PollRow(override val key: Int, val count: Int, val from: Long, val to: Long, val types: Set<CardType>) : Row
+    data class PollRow(override val key: Int, val count: Int, val from: Long, val to: Long, val types: Set<CardType>, val fieldOffs: Int = 0) : Row
+
+    /** The field of the reader came or went. `after`: how long it was the other way, null if that is not known */
+    class FieldRow(override val key: Int, val change: FieldChange, val after: Long?) : Row
 
     class NoteRow(override val key: Int, val text: String, val warning: Boolean) : Row
 }
@@ -64,6 +67,10 @@ class CaptureModel(
     class RateChange(val at: Long, val modulation: Modulation)
 
     val rateChanges = ArrayList<RateChange>()
+
+    /** All changes of the reader's field, in the order of their time. Empty if the firmware does not watch it */
+    val field = ArrayList<FieldChange>()
+    private var turned: FieldChange? = null        // the last one that came or went
 
     private val parser = TraceParser()
     private val decoder = FrameDecoder()
@@ -101,8 +108,24 @@ class CaptureModel(
         return out
     }
 
+    private val waiting = ArrayList<FieldChange>()
+
+    /** Those of a session, before its trace. Each goes in when its time comes */
+    fun loadField(changes: List<FieldChange>) {
+        waiting += changes
+    }
+
+    private fun fieldUntil(at: Long) {
+        val n = waiting.indexOfFirst { it.at > at }.let { if (it < 0) waiting.size else it }
+        if (n == 0) return
+        val now = waiting.subList(0, n)
+        addField(now.toList(), raw = false)
+        now.clear()
+    }
+
     private fun add(f: Frame) {
-        if (frames++ == 0) start = f.start
+        fieldUntil(f.start)
+        if (frames++ == 0) start = minOf(f.start, field.firstOrNull()?.at ?: f.start)
         end = maxOf(end, f.end)
         if (f.crc == CrcState.BAD) crcErrors++
         val limits = timing.next(f)
@@ -153,13 +176,57 @@ class CaptureModel(
         frameBars += Bar(polls!!.key, f.type, f.start, f.end, false, f.name, limits.any { !it.met }, limits)
     }
 
+    /**
+     * Changes of the field, from the device or a session. `raw`: with the 32 bit time of the device. What a reader does
+     * between polling commands without an answer is counted with them.
+     */
+    fun addField(changes: List<FieldChange>, raw: Boolean = true) {
+        for (c in changes) {
+            val at = if (raw) unwrap(c.at) else c.at
+            val change = c.copy(at = at)
+            field += change
+            if (frames == 0 && field.size == 1) start = at
+            end = maxOf(end, at)
+            val before = turned
+            if (before?.on == change.on) continue
+            turned = change
+            val after = before?.let { at - it.at }
+            val p = polls
+            if (p != null && pollsAt < rows.size && rows[pollsAt] === p) {
+                if (!change.on) rows[pollsAt] = p.copy(fieldOffs = p.fieldOffs + 1).also { polls = it }
+            } else if (held == null || !change.on) {
+                // it went after a command without an answer: that one is over
+                val alone = held != null
+                countHeld()
+                if (alone) {
+                    rows[pollsAt] = polls!!.copy(fieldOffs = 1).also { polls = it }
+                } else {
+                    rows += Row.FieldRow(nextKey++, change, after)
+                }
+            }
+        }
+        if (field.size > limit) field.subList(0, limit / 10).clear()
+    }
+
+    /** The time of the device starts over after 316 s: the one closest to the last frame or change. */
+    private fun unwrap(at: Long): Long {
+        val near = maxOf(lastEnd ?: 0, field.lastOrNull()?.at ?: 0)
+        var t = at + near / WRAP * WRAP
+        if (t < near - WRAP / 2) t += WRAP
+        if (t > near + WRAP / 2 && t >= WRAP) t -= WRAP
+        return t
+    }
+
     fun note(text: String, warning: Boolean = false) {
         polls = null
         rows += Row.NoteRow(nextKey++, text, warning)
     }
 
     /** At the end of a capture: a polling command that still waits for its answer is counted. */
-    fun finish() = countHeld()
+    fun finish() {
+        fieldUntil(Long.MAX_VALUE)
+        countHeld()
+    }
 
     private fun trim() {
         val n = limit / 10
@@ -172,6 +239,13 @@ class CaptureModel(
         if (old > 0) apdus.subList(0, old).clear()
         frameBars.subList(0, frameBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
         rateChanges.removeAll { it.at < first }
+        // one before it: how it was then
+        val gone = field.indexOfFirst { it.at >= first }
+        if (gone > 1) field.subList(0, gone - 1).clear()
         apduBars.subList(0, apduBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
+    }
+
+    private companion object {
+        const val WRAP = 0x100000000L
     }
 }

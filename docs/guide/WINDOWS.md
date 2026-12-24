@@ -83,6 +83,13 @@ Show frames: the blocks it came in
 
 ![Show frames: the blocks it came in](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/windows-tap-show-frames.png)
 
+**RF field:** with the firmware `fullimage-live-field.elf` the lane at the bottom shows how strong the field of the reader is at the antenna, and where it was off. The list has a
+line when it comes or goes; between polling commands without an answer that is only counted. A `.trace` file has no place for it, *Save session* keeps it.
+
+| The field in the list | On the timeline |
+|---|---|
+| ![The field in the list](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-frames.png) | ![On the timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-timeline.png) |
+
 ## Files and sharing
 
 Captures go to `ProxView` in your user folder, or to a folder that you choose.

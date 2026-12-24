@@ -15,6 +15,7 @@ import proxview.core.device.SignalState
 import proxview.core.device.SnifferClient
 import proxview.core.live.ApduRow
 import proxview.core.live.CaptureModel
+import proxview.core.live.FieldChange
 import proxview.core.live.Row
 import proxview.core.live.TimeSpan
 import proxview.core.live.Timeline
@@ -324,6 +325,11 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
 
     override fun message(text: String) = note(text)
 
+    override fun field(changes: List<FieldChange>) {
+        model.addField(changes)
+        version++
+    }
+
     override fun signal(state: SignalState) {
         val before = signal
         signal = state
@@ -453,10 +459,13 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             fail("$name is damaged or of a newer version")
             return@launch
         }
+        // a trace has no place for the field: the same one opened again keeps it
+        val field = session?.field ?: if (name == title) model.field.toList() else emptyList()
         clear(name)
         follow = false
         lostFrames = session?.lostFrames ?: 0
         lostPackets = session?.lostPackets ?: 0
+        model.loadField(field)
         model.add(session?.trace ?: data)
         model.finish()
         version++
@@ -494,6 +503,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             lostFrames = lostFrames,
             lostPackets = lostPackets,
             log = old?.log ?: log.map { Session.Line(it.stamp, it.text, it.warning) },
+            field = model.field.toList(),
         )
         val target = safe(name.removeSuffix(".${Session.EXTENSION}").trim()).ifEmpty { "session" } + ".${Session.EXTENSION}"
         if (target != from && files.any { it.name == target }) {

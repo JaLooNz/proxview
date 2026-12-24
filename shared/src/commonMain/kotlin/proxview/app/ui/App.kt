@@ -146,6 +146,10 @@ private fun StatusBar(state: AppState) {
                 s.weakB -> "Type B card too weak. Move the antenna closer to the card"
                 else -> null
             }
+            state.version
+            state.model.field.lastOrNull()?.let {
+                Text(if (it.on) "RF field ${it.volts}" else "No RF field", color = marks.field, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+            }
             if (warning != null) Text(warning, color = marks.warning, fontWeight = FontWeight.SemiBold)
         }
         if (state.lostFrames + state.lostPackets > 0) {

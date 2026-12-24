@@ -64,6 +64,7 @@ import proxview.app.AppState
 import proxview.core.live.Bar
 import proxview.core.live.TimeSpan
 import proxview.core.live.CaptureModel
+import proxview.core.live.FieldChange
 import proxview.core.live.Timeline
 import proxview.core.timing.Standard
 
@@ -74,14 +75,16 @@ private enum class Lane(val label: String, val apdu: Boolean, val response: Bool
     TIMES("Elapsed and gap", false, false),
     CARD("Card", false, true),
     CARD_APDU("Card APDU", true, true),
+    FIELD("RF field", false, false),
 }
 
 private val ALL = Lane.entries
+private val WITHOUT_FIELD = ALL - Lane.FIELD
 private val APDUS = listOf(Lane.READER_APDU, Lane.TIMES, Lane.CARD_APDU)
 
 /** Top and height of each lane, the one with the times is lower. */
 private fun places(lanes: List<Lane>, top: Float, height: Float): List<Pair<Float, Float>> {
-    fun part(l: Lane) = if (l == Lane.TIMES) 0.55f else 1f
+    fun part(l: Lane) = if (l == Lane.TIMES || l == Lane.FIELD) 0.55f else 1f
     val one = (height - top) / lanes.sumOf { part(it).toDouble() }.toFloat()
     var y = top
     return lanes.map { l -> (y to part(l) * one).also { y += it.second } }
@@ -125,7 +128,7 @@ fun TimelineScreen(state: AppState) {
             Text("Window ${Timeline.length(span.length)}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             for (t in CardType.entries) TypeMark(t)
         }
-        Chart(state, span, ALL, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f).testTag("chart"))
+        Chart(state, span, if (model.field.isEmpty()) WITHOUT_FIELD else ALL, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f).testTag("chart"))
         Overview(state, span, ::show, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(30.dp).testTag("overview"))
         Text(
             "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. Its upper edge has the colour of its type, a line shows where the bit rate changes. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
@@ -295,6 +298,10 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
         lanes.forEachIndexed { i, lane ->
             val (top, laneHeight) = places[i]
             drawLine(scheme.outlineVariant, Offset(0f, top), Offset(size.width, top))
+            if (lane == Lane.FIELD) {
+                field(model.field, model.end, span, top, laneHeight, x, marks.field, small, measurer)
+                return@forEachIndexed
+            }
             if (lane == Lane.TIMES) {
                 val apdu = lanes.none { it == Lane.READER }
                 times(if (apdu) model.apduBars else model.frameBars, if (apdu) state.selectedApdu else state.selectedFrame, span, top, laneHeight, x, marks, scheme.onSurfaceVariant, measurer)
@@ -354,7 +361,7 @@ private fun DrawScope.fineMark(measurer: TextMeasurer, back: Color, text: Color)
 private fun tap(p: Offset, width: Float, height: Float, density: Float, lanes: List<Lane>, state: AppState, s: TimeSpan) {
     val axis = 28 * density
     val lane = lanes.getOrNull(places(lanes, axis, height).indexOfFirst { (top, h) -> p.y >= top && p.y < top + h }) ?: return
-    if (lane == Lane.TIMES) return
+    if (lane == Lane.TIMES || lane == Lane.FIELD) return
     val perPixel = s.length / width
     val bars = if (lane.apdu) state.model.apduBars else state.model.frameBars
     val hit = Timeline.hit(bars, s.from + p.x * perPixel, lane.response, 16.0 * density * perPixel) ?: return
@@ -472,6 +479,41 @@ private fun DrawScope.times(bars: List<Bar>, selected: Int?, span: TimeSpan, top
         before?.let { piece(it.end, b.start, marks.warning, strong, gap = true) }
         piece(b.start, b.end, if (b.response) marks.card else marks.reader, strong, gap = false)
         before = b
+    }
+}
+
+/** How strong the field is, as steps. Nothing where it is off, with the time if there is room. */
+private fun DrawScope.field(changes: List<FieldChange>, end: Long, span: TimeSpan, top: Float, height: Float, x: (Double) -> Float, color: Color, small: TextStyle, measurer: TextMeasurer) {
+    label(measurer, Lane.FIELD.label, small, 4.dp.toPx(), top + 1.dp.toPx(), size.width)
+    val most = changes.maxOf { it.millivolts }.coerceAtLeast(1000)
+    val floor = top + height - 2.dp.toPx()
+    val room = height * 0.6f
+    var last = Float.NEGATIVE_INFINITY
+    // the one that holds at the left edge
+    var i = changes.binarySearchBy(span.from.toLong()) { it.at }.let { if (it < 0) maxOf(0, -it - 2) else it }
+    while (i < changes.size && changes[i].at <= span.to) {
+        val c = changes[i]
+        val to = changes.getOrNull(i + 1)?.at ?: maxOf(end, c.at)
+        i++
+        val left = x(c.at.toDouble()).coerceIn(-4f, size.width + 4f)
+        val right = x(to.toDouble()).coerceIn(-4f, size.width + 4f)
+        // many on one pixel: the first of them stands for all
+        if (right - last < 0.5f) continue
+        last = right
+        val text = if (c.on) c.volts else "off ${Timeline.length((to - c.at).toDouble())}"
+        if (c.on) {
+            val h = room * c.millivolts / most
+            drawRect(color.copy(alpha = 0.25f), Offset(left, floor - h), Size(right - left, h))
+            drawLine(color, Offset(left, floor - h), Offset(right, floor - h), 2.dp.toPx())
+        } else {
+            drawLine(color, Offset(left, floor), Offset(right, floor), 1.dp.toPx())
+        }
+        drawLine(color, Offset(left, floor - room), Offset(left, floor), 1f)
+        val layout = measurer.measure(text, TextStyle(fontSize = 10.sp, color = color), softWrap = false, maxLines = 1)
+        val seen = maxOf(left, 0f)
+        if (layout.size.width + 6.dp.toPx() < minOf(right, size.width) - seen) {
+            drawText(layout, topLeft = Offset(seen + 3.dp.toPx(), floor - layout.size.height - 1.dp.toPx()))
+        }
     }
 }
 

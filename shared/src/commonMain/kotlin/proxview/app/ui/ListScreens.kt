@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import proxview.app.AppState
 import proxview.core.live.ApduRow
 import proxview.core.live.Row as LiveRow
+import proxview.core.live.Timeline
 import proxview.core.trace.CardType
 import proxview.core.trace.CrcState
 import proxview.core.trace.Frame
@@ -67,12 +68,12 @@ fun FramesScreen(state: AppState) {
     var filter by remember { mutableStateOf("") }
     LaunchedEffect(state.jump) { if (state.jump > 0) filter = "" }
     val words = filter.trim().uppercase().split(' ').filter { it.isNotEmpty() }
-    val shown = if (words.isEmpty()) state.rows else state.rows.filter { r -> r is LiveRow.FrameRow && words.all { matches(r, it) } }
+    val shown = if (words.isEmpty()) state.rows else state.rows.filter { r -> r is LiveRow.FrameRow && words.all { matches(r, it) } || r is LiveRow.FieldRow && words == listOf("FIELD") }
     val list = rememberLazyListState()
     Scrolling(state, list, shown.size) { state.rows.indexOfFirst { it.key == state.selectedFrame } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), label = { Text("Filter: bytes, a name, type:B, reader, card, late, rate, crc") }, singleLine = true)
+            OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), label = { Text("Filter: bytes, a name, type:B, reader, card, late, rate, field, crc") }, singleLine = true)
             if (state.sniffing) CheckRow("Follow", state.follow) { state.follow = it }
         }
         if (shown.isEmpty()) {
@@ -83,11 +84,21 @@ fun FramesScreen(state: AppState) {
                 when (row) {
                     is LiveRow.FrameRow -> FrameItem(state, row)
                     is LiveRow.PollRow -> Text(
-                        "${row.count} polling commands without an answer, ${row.types.sorted().joinToString(", ") { it.short }}",
+                        "${row.count} polling commands without an answer, ${row.types.sorted().joinToString(", ") { it.short }}" + if (row.fieldOffs > 0) ", RF field off ${row.fieldOffs} times" else "",
                         Modifier.fillMaxWidth().background(if (state.selectedFrame == row.key) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 6.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    is LiveRow.FieldRow -> Row(
+                        Modifier.fillMaxWidth().background(LocalMarks.current.field.copy(alpha = 0.12f)).clickable { state.showInTimeline(row.change.at - 135_600, row.change.at + 135_600) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            (if (row.change.on) "\u25B2 RF field on, ${row.change.volts}" else "\u25BC RF field off") + (row.after?.let { ", was ${if (row.change.on) "off" else "on"} for ${Timeline.length(it.toDouble())}" } ?: ""),
+                            Modifier.weight(1f), color = LocalMarks.current.field, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                        Text("${ms(Frame.tenths(row.change.at) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    }
                     is LiveRow.NoteRow -> Text(
                         row.text,
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),

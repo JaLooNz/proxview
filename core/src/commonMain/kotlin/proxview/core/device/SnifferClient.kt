@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import proxview.core.live.FieldChange
 import proxview.core.transport.LinkException
 import proxview.core.transport.Transport
 
@@ -23,6 +24,9 @@ interface CaptureListener {
     fun message(text: String)
 
     fun signal(state: SignalState)
+
+    /** The field of the reader came, went or changed its strength. After the records from before. Needs a firmware that watches it */
+    fun field(changes: List<FieldChange>) {}
 
     /** Frames the device had no room for, packets that did not arrive, since the last time */
     fun lost(frames: Long, packets: Long)
@@ -153,6 +157,7 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
         lost = p.lost
         if (packets > 0 || frames > 0) to.lost(frames, packets)
         if (p.records.isNotEmpty()) to.records(p.records)
+        if (p.field.isNotEmpty()) to.field(p.field)
         signal.update(p)?.let(to::signal)
     }
 

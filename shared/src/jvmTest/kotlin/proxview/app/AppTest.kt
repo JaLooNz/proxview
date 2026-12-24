@@ -32,6 +32,9 @@ import org.jetbrains.skia.Image
 import proxview.app.ui.App
 import proxview.core.device.DeviceState
 import proxview.core.live.Row
+import proxview.core.live.CaptureModel
+import proxview.core.live.FieldChange
+import proxview.core.log.Session
 import proxview.core.live.TimeSpan
 import proxview.core.log.CaptureFile
 import proxview.core.log.CaptureStore
@@ -420,6 +423,30 @@ class AppTest {
 
     @Test
     fun guideLinux() = guide("linux", 1000, 760, System(false, null, DeviceRef(LinkKind.USB, "ttyACM0", "Proxmark", "ttyACM0"), listOf(lan, Way(Texts.SAVE, Texts.SAVE_HINT)), "/home/you/ProxView"))
+
+    @Test
+    fun readerField() = runDesktopComposeUiTest(width = 420, height = 900) {
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
+        val trace = ApduSample.trace()
+        val end = CaptureModel().also { it.add(trace) }.end
+        val field = listOf(FieldChange(-60_000, false, 40), FieldChange(-30_000, true, 4200), FieldChange(60_000, true, 5600), FieldChange(end + 20_000, false, 60))
+        state.importFile("field.pvsession", Session(trace, field = field).write())
+        setContent { App(state) }
+        waitForIdle()
+        onNodeWithText("RF field on, 4.2 V", substring = true).assertExists()
+        picture("field-frames")
+        state.span = TimeSpan.around(state.model.start, state.model.end)
+        state.tab = Tab.TIMELINE
+        picture("field-timeline")
+        // no bars in this lane, a tap on it does nothing
+        onNodeWithTag("chart").performTouchInput { click(Offset(centerX, bottom - 8f)) }
+        waitForIdle()
+        assertEquals(Tab.TIMELINE, state.tab)
+        // the same capture again keeps it
+        state.chooseCardNumbers(true)
+        waitForIdle()
+        assertEquals(field, state.model.field)
+    }
 
     @Test
     fun allTypes() = runDesktopComposeUiTest(width = 420, height = 900) {
