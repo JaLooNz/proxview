@@ -2,8 +2,8 @@ package proxview.app
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -98,9 +98,9 @@ private class TestPlatform : Platform {
 @OptIn(ExperimentalTestApi::class)
 class AppTest {
     /** The pictures are for the documentation, `build/screenshots`. */
-    private fun androidx.compose.ui.test.ComposeUiTest.picture(name: String) {
+    private fun DesktopComposeUiTest.picture(name: String) {
         waitForIdle()
-        val image = Image.makeFromBitmap(onRoot().captureToImage().asSkiaBitmap())
+        val image = Image.makeFromBitmap(captureToImage().asSkiaBitmap())
         File("build/screenshots").apply { mkdirs() }.resolve("$name.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
     }
 
@@ -161,6 +161,7 @@ class AppTest {
         val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
         state.importFile("apdus.trace", ApduSample.trace())
         assertTrue(state.apdus.size >= 4, "${state.error}")
+        assertEquals(null, state.error)
         setContent { App(state) }
         val apdu = state.apdus[0]
         state.showInTimeline(apdu.apdu.start, apdu.apdu.end)
