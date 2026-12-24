@@ -1,6 +1,7 @@
 package proxview.core.live
 
 import proxview.core.timing.TimingWindow
+import proxview.core.trace.CardType
 import proxview.core.trace.Frame
 
 /** The part of the capture that is on the screen, in carrier periods. */
@@ -29,7 +30,7 @@ data class TimeSpan(val from: Double, val to: Double) {
 }
 
 /** A bar. `row` is the key of the frame's row or the APDU's. */
-class Bar(val key: Int, val start: Long, val end: Long, val response: Boolean, val label: String, val bad: Boolean, val limits: List<TimingWindow>)
+class Bar(val key: Int, val type: CardType, val start: Long, val end: Long, val response: Boolean, val label: String, val bad: Boolean, val limits: List<TimingWindow>)
 
 class Tick(val at: Double, val label: String)
 
@@ -120,8 +121,8 @@ object Timeline {
 
     fun frameBar(row: Row.FrameRow): Bar {
         val f: Frame = row.frame
-        return Bar(row.key, f.start, f.end, f.response, row.text.title, row.late, row.limits)
+        return Bar(row.key, f.type, f.start, f.end, f.response, row.text.title, row.late, row.limits)
     }
 
-    fun apduBar(row: ApduRow) = Bar(row.key, row.apdu.start, row.apdu.end, row.apdu.response, row.text.title, row.text.error, emptyList())
+    fun apduBar(row: ApduRow) = Bar(row.key, row.apdu.type, row.apdu.start, row.apdu.end, row.apdu.response, row.text.title, row.text.error, emptyList())
 }

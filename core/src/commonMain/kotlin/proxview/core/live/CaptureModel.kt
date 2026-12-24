@@ -7,12 +7,15 @@ import proxview.core.apdu.ApduText
 import proxview.core.timing.TimingRules
 import proxview.core.timing.TimingWindow
 import proxview.core.trace.ApduSegments
+import proxview.core.trace.CardType
 import proxview.core.trace.CrcState
 import proxview.core.trace.Frame
 import proxview.core.trace.FrameDecoder
 import proxview.core.trace.FrameReader
 import proxview.core.trace.FrameSegments
 import proxview.core.trace.FrameText
+import proxview.core.trace.Modulation
+import proxview.core.trace.ModulationRules
 import proxview.core.trace.Segment
 import proxview.core.trace.TraceParser
 import proxview.core.trace.isPoll
@@ -27,6 +30,7 @@ sealed interface Row {
         val limits: List<TimingWindow>,
         val segments: List<Segment>,
         val text: FrameText,
+        val modulation: Modulation,
         /** Carrier periods since the end of the frame before, null for the first one */
         val gap: Long?,
     ) : Row {
@@ -34,7 +38,7 @@ sealed interface Row {
     }
 
     /** Polling commands without an answer, counted instead of listed. `from` is the first of them */
-    data class PollRow(override val key: Int, val count: Int, val from: Long, val to: Long) : Row
+    data class PollRow(override val key: Int, val count: Int, val from: Long, val to: Long, val types: Set<CardType>) : Row
 
     class NoteRow(override val key: Int, val text: String, val warning: Boolean) : Row
 }
@@ -62,9 +66,10 @@ class CaptureModel(
     private val text = ApduDecoder(showCardNumbers)
     private val timing = TimingRules()
     private val reader = FrameReader()
+    private val modulations = ModulationRules()
     private var nextKey = 0
 
-    private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val text: FrameText, val gap: Long?)
+    private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val text: FrameText, val modulation: Modulation, val gap: Long?)
 
     private var held: Ready? = null
     private var lastEnd: Long? = null
@@ -106,7 +111,7 @@ class CaptureModel(
             apduBars += Timeline.apduBar(row)
         }
 
-        val ready = Ready(f, limits, FrameSegments.of(f, assembler.place), reader.read(f, assembler.place, apdu, apduText), lastEnd?.let { f.start - it })
+        val ready = Ready(f, limits, FrameSegments.of(f, assembler.place), reader.read(f, assembler.place, apdu, apduText), modulations.next(f), lastEnd?.let { f.start - it })
         lastEnd = f.end
         if (f.isPoll(held != null || polls != null)) {
             countHeld()
@@ -121,7 +126,7 @@ class CaptureModel(
     }
 
     private fun put(r: Ready) {
-        val row = Row.FrameRow(nextKey++, r.frame, r.limits, r.segments, r.text, r.gap)
+        val row = Row.FrameRow(nextKey++, r.frame, r.limits, r.segments, r.text, r.modulation, r.gap)
         rows += row
         frameBars += Timeline.frameBar(row)
     }
@@ -133,11 +138,11 @@ class CaptureModel(
         val p = polls
         if (p == null || pollsAt >= rows.size || rows[pollsAt] !== p) {
             pollsAt = rows.size
-            rows += Row.PollRow(nextKey++, 1, f.start, f.end).also { polls = it }
+            rows += Row.PollRow(nextKey++, 1, f.start, f.end, setOf(f.type)).also { polls = it }
         } else {
-            rows[pollsAt] = p.copy(count = p.count + 1, to = f.end).also { polls = it }
+            rows[pollsAt] = p.copy(count = p.count + 1, to = f.end, types = p.types + f.type).also { polls = it }
         }
-        frameBars += Bar(polls!!.key, f.start, f.end, false, f.name, limits.any { !it.met }, limits)
+        frameBars += Bar(polls!!.key, f.type, f.start, f.end, false, f.name, limits.any { !it.met }, limits)
     }
 
     fun note(text: String, warning: Boolean = false) {

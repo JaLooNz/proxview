@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import proxview.core.live.Timeline
 import proxview.core.trace.ByteRole
+import proxview.core.trace.CardType
+import proxview.core.trace.Modulation
 import proxview.core.trace.Segment
 import proxview.core.trace.hex
 
@@ -66,21 +68,38 @@ fun BytesLegend(data: ByteArray, segments: List<Segment>, hidden: List<IntRange>
     }
 }
 
+/** Type A, B or FeliCa, by letter and colour. */
+@Composable
+fun TypeMark(type: CardType) {
+    val color = LocalMarks.current.types.getValue(type)
+    Text(
+        type.short,
+        Modifier.clip(RoundedCornerShape(4.dp)).background(color).padding(horizontal = 5.dp),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = LocalMarks.current.ground,
+    )
+}
+
 /** How long it took, and how long nothing was sent before it. */
 @Composable
-fun Times(elapsed: Long, gap: Long?, response: Boolean) {
+fun Times(elapsed: Long, gap: Long?, response: Boolean, modulation: Modulation? = null) {
     val marks = LocalMarks.current
     val side = if (response) marks.card else marks.reader
     Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (gap != null) TimeMark("gap", gap, marks.warning)
         TimeMark("elapsed", elapsed, side)
+        if (modulation != null) Mark(modulation.short, marks.types.getValue(modulation.type))
     }
 }
 
 @Composable
-private fun TimeMark(label: String, periods: Long, color: Color) {
+private fun TimeMark(label: String, periods: Long, color: Color) = Mark("$label ${Timeline.length(periods.toDouble())}", color)
+
+@Composable
+private fun Mark(text: String, color: Color) {
     Text(
-        "$label ${Timeline.length(periods.toDouble())}",
+        text,
         Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 5.dp, vertical = 1.dp),
         fontSize = 11.sp,
         color = color,

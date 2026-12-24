@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import proxview.app.AppState
 import proxview.core.live.ApduRow
 import proxview.core.live.Row as LiveRow
+import proxview.core.trace.CardType
 import proxview.core.trace.CrcState
 import proxview.core.trace.Frame
 import proxview.core.trace.hex
@@ -82,7 +83,7 @@ fun FramesScreen(state: AppState) {
                 when (row) {
                     is LiveRow.FrameRow -> FrameItem(state, row)
                     is LiveRow.PollRow -> Text(
-                        "${row.count} polling commands without an answer",
+                        "${row.count} polling commands without an answer, ${row.types.sorted().joinToString(", ") { it.short }}",
                         Modifier.fillMaxWidth().background(if (state.selectedFrame == row.key) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 6.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodySmall,
@@ -102,7 +103,7 @@ fun FramesScreen(state: AppState) {
 private fun matches(r: LiveRow.FrameRow, word: String): Boolean {
     val f = r.frame
     return when {
-        word.startsWith("TYPE:") -> word.drop(5) == f.type.letter.toString()
+        word.startsWith("TYPE:") -> word.drop(5).let { it == f.type.letter.toString() || it == "C" && f.type == CardType.F }
         word == "READER" -> !f.response
         word == "CARD" -> f.response
         word == "LATE" -> r.late
@@ -122,16 +123,17 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (f.response) "\u2190 Card" else "\u2192 Reader", color = if (f.response) marks.card else marks.reader, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-            Text(f.type.letter.toString(), fontSize = 13.sp)
+            TypeMark(f.type)
             Text(row.text.title, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (f.crc == CrcState.BAD) Text("CRC", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             if (row.late) Text("Time", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text("${ms(f.startUs)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
-        Times(f.end - f.start, row.gap, f.response)
+        Times(f.end - f.start, row.gap, f.response, row.modulation)
         if (open) {
             SelectionContainer { BytesText(f.data, row.segments) }
             BytesLegend(f.data, row.segments)
+            Text(row.modulation.long, fontSize = 13.sp)
             for (l in row.text.details) Text(l, fontSize = 13.sp)
         } else {
             BytesText(f.data, row.segments, maxLines = 2)
@@ -178,6 +180,7 @@ private fun ApduItem(state: AppState, row: ApduRow) {
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(if (a.response) "\u2190" else "\u2192", color = if (a.response) marks.card else marks.reader, fontWeight = FontWeight.Bold)
+            TypeMark(a.type)
             Text(row.text.title, Modifier.weight(1f), color = if (row.text.error) marks.bad else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
             Text("${ms(Frame.tenths(a.start) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }

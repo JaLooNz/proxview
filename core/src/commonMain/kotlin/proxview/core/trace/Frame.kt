@@ -1,6 +1,9 @@
 package proxview.core.trace
 
-enum class CardType(val letter: Char) { A('A'), B('B'), F('F') }
+/** `title`: FeliCa is NFC-F, many call it type C, which it never became in ISO/IEC 14443. */
+enum class CardType(val letter: Char, val short: String, val title: String) {
+    A('A', "A", "Type A"), B('B', "B", "Type B"), F('F', "FeliCa", "FeliCa (NFC-F, \"type C\")")
+}
 
 enum class CrcState { NONE, OK, BAD }
 

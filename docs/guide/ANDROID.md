@@ -23,7 +23,8 @@ reader and card. Then **Start**, or tick *Start by itself when connected* before
 
 ## Frames
 
-Each line is a frame: who sent it, its name, when. Below it the gap before it and how long it took. Bytes of the framing are grey, the payload has a light
+Each line is a frame: who sent it, its type (A, B or FeliCa, also called type C), its name, when. Below it the gap before it, how long it took, and its
+modulation, which follows from the type and the agreed bit rate and is not measured. The filter `type:B` shows one type. Bytes of the framing are grey, the payload has a light
 ground, and an APDU in it a colour for each part. Tap a frame for what it says, its parts, and the time limits of ISO/IEC 14443 and EMV.
 
 | Frames | Tap the ATS: what the card can do | Tap a block: the command in it |
@@ -42,7 +43,7 @@ The raw bytes under Frames and in shared files always have them.
 ## Timeline
 
 Drag to move, pinch to zoom. Press and hold first, then it moves at a tenth of the speed.
-The strip below is the whole capture. The lane in the middle has the elapsed times on blue and green and the gaps between them. The thin boxes show when a frame was
+The upper edge of a bar has the colour of its type. The strip below is the whole capture. The lane in the middle has the elapsed times on blue and green and the gaps between them. The thin boxes show when a frame was
 allowed to start, ISO/IEC 14443 above the bars and EMV below, red where it came outside. Tap a bar to go to it.
 
 | The whole capture | Nearer | Tap a bar: its APDU |

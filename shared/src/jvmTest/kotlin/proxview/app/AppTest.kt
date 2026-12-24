@@ -38,6 +38,7 @@ import proxview.core.log.CaptureStore
 import proxview.core.log.ExportFormat
 import proxview.core.log.StoredCapture
 import proxview.core.share.OpenShare
+import proxview.core.trace.CardType
 import proxview.core.share.SharedFile
 import proxview.core.share.Sharer
 import proxview.core.transport.DeviceRef
@@ -419,6 +420,25 @@ class AppTest {
 
     @Test
     fun guideLinux() = guide("linux", 1000, 760, System(false, null, DeviceRef(LinkKind.USB, "ttyACM0", "Proxmark", "ttyACM0"), listOf(lan, Way(Texts.SAVE, Texts.SAVE_HINT)), "/home/you/ProxView"))
+
+    @Test
+    fun allTypes() = runDesktopComposeUiTest(width = 420, height = 1500) {
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
+        state.importFile("session.trace", sample("session.trace"))
+        setContent { App(state) }
+        waitForIdle()
+        val frames = state.rows.filterIsInstance<Row.FrameRow>()
+        for (t in CardType.entries) {
+            val row = frames.first { it.frame.type == t && it.frame.response }
+            state.goToFrame(row.key)
+            waitForIdle()
+            onNodeWithText(row.modulation.long).assertExists()
+            picture("type-${t.letter}")
+        }
+        state.tab = Tab.TIMELINE
+        state.span = TimeSpan.around(state.model.start, state.model.end)
+        picture("types-timeline")
+    }
 
     /** Every tab, and what a tap does in it, for docs/guide. */
     private fun guide(system: String, width: Int, height: Int, platform: Platform) = runDesktopComposeUiTest(width = width, height = height) {

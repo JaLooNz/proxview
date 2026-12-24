@@ -22,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import proxview.core.trace.CardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,11 +120,14 @@ fun TimelineScreen(state: AppState) {
             CheckRow("ISO limits", iso) { iso = it }
             CheckRow("EMV limits", emv) { emv = it }
         }
-        Text("Window ${Timeline.length(span.length)}", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Window ${Timeline.length(span.length)}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+            for (t in CardType.entries) TypeMark(t)
+        }
         Chart(state, span, ALL, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f).testTag("chart"))
         Overview(state, span, ::show, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(30.dp).testTag("overview"))
         Text(
-            "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
+            "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. Its upper edge has the colour of its type. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
             Modifier.padding(12.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -312,7 +316,7 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                 limit(color, left, maxOf(end, left + least), y, height, open = to == null)
             }
             for (b in bars) {
-                bar(b, top, laneHeight, x, least, if (lane.response) marks.card else marks.reader, marks.bad, scheme.background, measurer)
+                bar(b, top, laneHeight, x, least, if (lane.response) marks.card else marks.reader, marks.types.getValue(b.type), marks.bad, scheme.background, measurer)
             }
             // the one that is open in the list, whatever is drawn together with it
             val key = if (lane.apdu) state.selectedApdu else state.selectedFrame
@@ -483,17 +487,21 @@ private fun DrawScope.limit(color: Color, from: Float, to: Float, y: Float, heig
     }
 }
 
-private fun DrawScope.bar(b: Bar, top: Float, height: Float, x: (Double) -> Float, least: Float, color: Color, bad: Color, text: Color, measurer: TextMeasurer) {
+private fun DrawScope.bar(b: Bar, top: Float, height: Float, x: (Double) -> Float, least: Float, color: Color, type: Color, bad: Color, text: Color, measurer: TextMeasurer) {
     val left = x(b.start.toDouble()).coerceIn(-4f, size.width + 4f)
     val right = maxOf(x(b.end.toDouble()), left + least).coerceIn(-4f, size.width + 8f)
     val y = top + height * BAR_TOP
     val h = height * BAR_HEIGHT
     drawRect(color, Offset(left, y), Size(right - left, h))
+    // the type along the top, with a line between so that it stands out from the bar
+    val strip = 4.dp.toPx()
+    drawRect(type, Offset(left, y), Size(right - left, strip))
+    drawRect(text, Offset(left, y + strip), Size(right - left, 1f))
     if (b.bad) drawRect(bad, Offset(left, y + h), Size(right - left, 2.dp.toPx()))
     val visible = maxOf(left, 0f)
     if (right - visible > 26.dp.toPx() && b.label.isNotEmpty()) {
         clipRect(visible, y, minOf(right, size.width), y + h) {
-            label(measurer, b.label, TextStyle(fontSize = 11.sp, color = text), visible + 3.dp.toPx(), y + 2.dp.toPx(), Float.MAX_VALUE)
+            label(measurer, b.label, TextStyle(fontSize = 11.sp, color = text), visible + 3.dp.toPx(), y + strip + 1.dp.toPx(), Float.MAX_VALUE)
         }
     }
 }

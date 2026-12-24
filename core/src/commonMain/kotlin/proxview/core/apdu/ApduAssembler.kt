@@ -7,6 +7,7 @@ import proxview.core.trace.u8
 
 /** An APDU out of the I-blocks, chained ones put together. */
 class Apdu(
+    val type: CardType,
     val response: Boolean,
     val data: ByteArray,
     val start: Long,
@@ -84,6 +85,6 @@ class ApduAssembler {
         places[side] = place
         if (pcb and 0x10 != 0) return null
         open[side] = null
-        return Apdu(f.response, a.data, a.start, f.end, a.first..f.number, a.activation)
+        return Apdu(f.type, f.response, a.data, a.start, f.end, a.first..f.number, a.activation)
     }
 }

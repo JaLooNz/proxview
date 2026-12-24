@@ -9,12 +9,13 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.CompositionLocalProvider
 import proxview.core.trace.ByteRole
+import proxview.core.trace.CardType
 
 /** Colours with a meaning. Reader and card differ in more than colour: arrows in the lists, lanes in the timeline. */
-class Marks(val reader: Color, val card: Color, val iso: Color, val emv: Color, val bad: Color, val warning: Color, val ground: Color)
+class Marks(val reader: Color, val card: Color, val iso: Color, val emv: Color, val bad: Color, val warning: Color, val ground: Color, val types: Map<CardType, Color>)
 
-private val lightMarks = Marks(Color(0xFF1D5FA8), Color(0xFF0B6E4F), Color(0xFF7A4FB5), Color(0xFFB25E00), Color(0xFFB3261E), Color(0xFF8A5A00), Color(0xFFFAFCFB))
-private val darkMarks = Marks(Color(0xFF8DBDFF), Color(0xFF6FD6AE), Color(0xFFC6A6F2), Color(0xFFFFB366), Color(0xFFFF8A80), Color(0xFFFFCC66), Color(0xFF101413))
+private val lightMarks = Marks(Color(0xFF1D5FA8), Color(0xFF0B6E4F), Color(0xFF7A4FB5), Color(0xFFB25E00), Color(0xFFB3261E), Color(0xFF8A5A00), Color(0xFFFAFCFB), mapOf(CardType.A to Color(0xFF00838F), CardType.B to Color(0xFFB0307A), CardType.F to Color(0xFF6D6A00)))
+private val darkMarks = Marks(Color(0xFF8DBDFF), Color(0xFF6FD6AE), Color(0xFFC6A6F2), Color(0xFFFFB366), Color(0xFFFF8A80), Color(0xFFFFCC66), Color(0xFF101413), mapOf(CardType.A to Color(0xFF5FD9E6), CardType.B to Color(0xFFFF93CB), CardType.F to Color(0xFFDDD75A)))
 
 val LocalMarks = staticCompositionLocalOf { lightMarks }
 
