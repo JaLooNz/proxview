@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +85,7 @@ fun TimelineScreen(state: AppState) {
             CheckRow("EMV limits", emv) { emv = it }
         }
         Text("Window ${Timeline.length(span.length)}", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
-        Chart(state, span, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 240.dp, max = 460.dp))
+        Chart(state, span, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f))
         Text(
             "Tap a bar to go to it. Boxes show when the next frame was allowed to start: ISO/IEC 14443 in the upper half of a lane, EMV in the lower half, red where the frame came outside. A box that is open on the right has no upper limit.",
             Modifier.padding(12.dp),
