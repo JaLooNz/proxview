@@ -19,8 +19,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import javax.swing.SwingUtilities
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -47,6 +49,16 @@ import proxview.core.transport.Transport
 private fun sample(name: String) = File("../core/src/jvmTest/resources/$name").readBytes()
 
 /** Answers like a PM5 and plays a capture. */
+/**
+ * At once in the test, and in the thread of the user interface after a delay, as in the app: nothing changes the lists
+ * while they are drawn.
+ */
+private class OneAtATime : CoroutineDispatcher() {
+    private val test = Thread.currentThread()
+    override fun isDispatchNeeded(context: CoroutineContext) = Thread.currentThread() !== test && !SwingUtilities.isEventDispatchThread()
+    override fun dispatch(context: CoroutineContext, block: Runnable) = SwingUtilities.invokeLater(block)
+}
+
 private class PlayedDevice : Transport, LinkProvider {
     override val kind = LinkKind.USB
     override val device = DeviceRef(LinkKind.USB, "test", "Test device", "USB")
@@ -143,7 +155,7 @@ class AppTest {
     @Test
     fun captureFromConnectToShare() = runDesktopComposeUiTest(width = 420, height = 860) {
         val platform = TestPlatform()
-        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        val state = AppState(platform, CoroutineScope(OneAtATime()))
         setContent { App(state) }
         onNodeWithText("Test device").assertExists()
         picture("1-connect")
@@ -197,7 +209,7 @@ class AppTest {
     @Test
     fun automaticRecording() = runDesktopComposeUiTest(width = 420, height = 860) {
         val platform = TestPlatform()
-        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        val state = AppState(platform, CoroutineScope(OneAtATime()))
         setContent { App(state) }
         state.chooseAutomatic(true)
         state.chooseCut(true, 1000)
@@ -223,7 +235,7 @@ class AppTest {
     @Test
     fun sessionComesBack() = runDesktopComposeUiTest(width = 420, height = 860) {
         val platform = TestPlatform()
-        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        val state = AppState(platform, CoroutineScope(OneAtATime()))
         setContent { App(state) }
         state.importFile("apdus.trace", ApduSample.trace())
         state.goToApdu(state.apdus[3].key)
@@ -252,7 +264,7 @@ class AppTest {
     /** Drag, pinch, wheel and the strip of the whole capture. What lies under the finger stays under it. */
     @Test
     fun timelineMovesAndZooms() = runDesktopComposeUiTest(width = 800, height = 700) {
-        val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
         state.importFile("session.trace", sample("session.trace"))
         setContent { App(state) }
         state.span = TimeSpan(400_000.0, 800_000.0)
@@ -325,7 +337,7 @@ class AppTest {
     /** Held first, it moves a tenth as far, and lifting the finger is no tap. */
     @Test
     fun holdingMovesSlowly() = runDesktopComposeUiTest(width = 800, height = 700) {
-        val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
         state.importFile("session.trace", sample("session.trace"))
         setContent { App(state) }
         state.span = TimeSpan(400_000.0, 800_000.0)
@@ -411,7 +423,7 @@ class AppTest {
     /** Every tab, and what a tap does in it, for docs/guide. */
     private fun guide(system: String, width: Int, height: Int, platform: Platform) = runDesktopComposeUiTest(width = width, height = height) {
         fun shot(name: String) = picture("$system-$name")
-        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        val state = AppState(platform, CoroutineScope(OneAtATime()))
         setContent { App(state) }
         shot("connect")
         state.importFile("card at the door.trace", ApduSample.trace())
@@ -468,7 +480,7 @@ class AppTest {
     /** The list moves the timeline above it, the timeline moves the list. */
     @Test
     fun apduListAndTimelineGoTogether() = runDesktopComposeUiTest(width = 420, height = 1200) {
-        val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
         state.importFile("apdus.trace", ApduSample.trace())
         state.tab = Tab.APDUS
         setContent { App(state) }
@@ -503,7 +515,7 @@ class AppTest {
     @Test
     fun barLeadsToTheApdu() = runDesktopComposeUiTest(width = 900, height = 700) {
         val platform = TestPlatform()
-        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        val state = AppState(platform, CoroutineScope(OneAtATime()))
         state.importFile("apdus.trace", ApduSample.trace())
         assertTrue(state.apdus.size >= 4, "${state.error}")
         assertEquals(null, state.error)
