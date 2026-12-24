@@ -70,6 +70,7 @@ class CaptureModel(
 
     /** All changes of the reader's field, in the order of their time. Empty if the firmware does not watch it */
     val field = ArrayList<FieldChange>()
+    private var turned: FieldChange? = null        // the last one that came or went
 
     private val parser = TraceParser()
     private val decoder = FrameDecoder()
@@ -184,11 +185,12 @@ class CaptureModel(
             val at = if (raw) unwrap(c.at) else c.at
             val change = c.copy(at = at)
             end = maxOf(end, at)
-            // an older firmware tells changes of the voltage as well
-            val before = field.lastOrNull()
-            if (before?.on == change.on) continue
             field += change
             if (frames == 0 && field.size == 1) start = at
+            val before = turned
+            // a step: for the timeline
+            if (before?.on == change.on) continue
+            turned = change
             val after = before?.let { at - it.at }
             val p = polls
             if (p != null && pollsAt < rows.size && rows[pollsAt] === p) {

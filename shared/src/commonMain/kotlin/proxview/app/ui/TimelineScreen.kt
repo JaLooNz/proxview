@@ -482,11 +482,12 @@ private fun DrawScope.times(bars: List<Bar>, selected: Int?, span: TimeSpan, top
     }
 }
 
-/** Where the field is on, and how long it was on or off if there is room. */
+/** The steps of the field, against the highest one of the capture. There is no scale, the device cannot measure one. */
 private fun DrawScope.field(changes: List<FieldChange>, end: Long, span: TimeSpan, top: Float, height: Float, x: (Double) -> Float, color: Color, small: TextStyle, measurer: TextMeasurer) {
     label(measurer, Lane.FIELD.label, small, 4.dp.toPx(), top + 1.dp.toPx(), size.width)
     val floor = top + height - 2.dp.toPx()
     val room = height * 0.6f
+    val most = changes.maxOf { if (it.on) it.level else 0 }.coerceAtLeast(1)
     var last = Float.NEGATIVE_INFINITY
     // the one that holds at the left edge
     var i = changes.binarySearchBy(span.from.toLong()) { it.at }.let { if (it < 0) maxOf(0, -it - 2) else it }
@@ -499,17 +500,18 @@ private fun DrawScope.field(changes: List<FieldChange>, end: Long, span: TimeSpa
         // many on one pixel: the first of them stands for all
         if (right - last < 0.5f) continue
         last = right
-        val text = "${if (c.on) "on" else "off"} ${Timeline.length((to - c.at).toDouble())}"
+        val text = if (c.on) "" else "off ${Timeline.length((to - c.at).toDouble())}"
         if (c.on) {
-            drawRect(color.copy(alpha = 0.25f), Offset(left, floor - room), Size(right - left, room))
-            drawLine(color, Offset(left, floor - room), Offset(right, floor - room), 2.dp.toPx())
+            val h = room * c.level / most
+            drawRect(color.copy(alpha = 0.25f), Offset(left, floor - h), Size(right - left, h))
+            drawLine(color, Offset(left, floor - h), Offset(right, floor - h), 2.dp.toPx())
         } else {
             drawLine(color, Offset(left, floor), Offset(right, floor), 1.dp.toPx())
         }
         drawLine(color, Offset(left, floor - room), Offset(left, floor), 1f)
         val layout = measurer.measure(text, TextStyle(fontSize = 10.sp, color = color), softWrap = false, maxLines = 1)
         val seen = maxOf(left, 0f)
-        if (layout.size.width + 6.dp.toPx() < minOf(right, size.width) - seen) {
+        if (text.isNotEmpty() && layout.size.width + 6.dp.toPx() < minOf(right, size.width) - seen) {
             drawText(layout, topLeft = Offset(seen + 3.dp.toPx(), floor - layout.size.height - 1.dp.toPx()))
         }
     }

@@ -83,7 +83,8 @@ Show frames: the blocks it came in
 
 ![Show frames: the blocks it came in](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/windows-tap-show-frames.png)
 
-**RF field:** with the firmware `fullimage-live-field.elf` the lane at the bottom shows where the field of the reader was on and off. The list has a
+**RF field:** with the firmware `fullimage-live-field.elf` the lane at the bottom shows the steps of the reader's field and where it was off. The heights compare
+within a capture only: they change with the place of the antenna and are no field strength. The list has a
 line when it comes or goes; between polling commands without an answer that is only counted. A `.trace` file has no place for it, *Save session* keeps it.
 
 | The field in the list | On the timeline |

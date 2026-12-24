@@ -124,7 +124,7 @@ class SnifferClientTest {
         val packet = "PM3b".encodeToByteArray() + byteArrayOf(n.toByte(), (n shr 8).toByte(), 0, 0, 0x25, 0x14) + data + "b3".encodeToByteArray()
         val r = run(FakeDevice(packet))
         assertNull(r.error)
-        assertEquals(listOf(FieldChange(100, true), FieldChange(256, false)), r.model.field)
+        assertEquals(listOf(FieldChange(100, true, 520), FieldChange(256, false, 5)), r.model.field)
     }
 
     @Test

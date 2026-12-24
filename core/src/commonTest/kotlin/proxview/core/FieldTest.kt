@@ -22,7 +22,7 @@ class FieldTest {
     @Test
     fun packets() {
         val c = FieldChange.of("4602 10000000 0882 20000000 0700 00".replace(" ", "").unhex())
-        assertEquals(listOf(FieldChange(0x10, true), FieldChange(0x20, false)), c)
+        assertEquals(listOf(FieldChange(0x10, true, 520), FieldChange(0x20, false, 7)), c)
         // the byte that fills up a USB packet, another firmware, a part missing
         for (h in listOf("", "00", "4602100000000882", "4702100000000882200000000700")) assertTrue(FieldChange.of(h.unhex()).isEmpty())
     }
@@ -30,14 +30,14 @@ class FieldTest {
     @Test
     fun comesAndGoes() {
         val m = CaptureModel()
-        m.addField(listOf(FieldChange(100, false), FieldChange(500, true)))
+        m.addField(listOf(FieldChange(100, false, 7), FieldChange(500, true, 520)))
         val s = Session()
         s.t = 70_000
         s.open(0)
         m.add(s.out)
-        m.addField(listOf(FieldChange(s.t + 1000, true), FieldChange(s.t + 9000, false)))
+        m.addField(listOf(FieldChange(s.t + 1000, true, 520), FieldChange(s.t + 9000, false, 7)))
         assertEquals(listOf("off", "on", "WUPA", "ATQA", "off"), kinds(m))
-        assertEquals(3, m.field.size)
+        assertEquals(4, m.field.size)
         assertEquals(400L, (m.rows[1] as Row.FieldRow).after)
         assertEquals(100L, m.start)
         assertEquals(s.t + 9000, m.end)
@@ -51,9 +51,9 @@ class FieldTest {
         repeat(5) {
             s.out = ByteArray(0)
             s.poll("52", 200_000)
-            m.addField(listOf(FieldChange(s.t - 70_000, true)))
+            m.addField(listOf(FieldChange(s.t - 70_000, true, 520)))
             m.add(s.out)
-            m.addField(listOf(FieldChange(s.t + 20_000, false)))
+            m.addField(listOf(FieldChange(s.t + 20_000, false, 7)))
         }
         m.finish()
         assertEquals(listOf("on", "5 polls 5"), kinds(m))
@@ -64,7 +64,7 @@ class FieldTest {
     fun wraps() {
         val m = CaptureModel()
         val top = 0x100000000L
-        m.addField(listOf(FieldChange(top - 100, true), FieldChange(200, false), FieldChange(top / 2, true), FieldChange(top - 5, false), FieldChange(7, true)))
+        m.addField(listOf(FieldChange(top - 100, true, 520), FieldChange(200, false, 7), FieldChange(top / 2, true, 520), FieldChange(top - 5, false, 7), FieldChange(7, true, 520)))
         assertEquals(listOf(top - 100, top + 200, top + top / 2, 2 * top - 5, 2 * top + 7), m.field.map { it.at })
     }
 
@@ -72,12 +72,12 @@ class FieldTest {
     fun session() {
         val live = CaptureModel()
         val s = Session()
-        live.addField(listOf(FieldChange(100, true)))
+        live.addField(listOf(FieldChange(100, true, 520)))
         s.t = 50_000
         s.open(0)
         s.reader("E080")
         live.add(s.out)
-        live.addField(listOf(FieldChange(s.t + 500, false)))
+        live.addField(listOf(FieldChange(s.t + 500, false, 7)))
         live.finish()
         val again = Saved.read(Saved(s.out, field = live.field).write())!!
         assertEquals(live.field, again.field)
