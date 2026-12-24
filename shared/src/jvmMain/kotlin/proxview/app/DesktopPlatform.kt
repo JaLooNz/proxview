@@ -15,6 +15,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.Properties
+import javax.swing.JFileChooser
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -30,6 +31,7 @@ import proxview.app.links.WifiProvider
 import proxview.core.log.CaptureFile
 import proxview.core.log.CaptureStore
 import proxview.core.log.StoredCapture
+import proxview.core.log.isOurs
 import proxview.core.share.OpenShare
 import proxview.core.share.SharedFile
 import proxview.core.share.Sharer
@@ -50,13 +52,35 @@ class DesktopPlatform : Platform {
     var window: Frame? = null
 
     override val links: List<LinkProvider> = listOf(SerialProvider(), BleProvider(), WifiProvider())
-    override val store: CaptureStore = FolderStore(home)
+    private val appStore = FolderStore(home)
+    private var chosen: File? = settings.getProperty("folder")?.let(::File)?.takeIf { it.isDirectory }
+    private var onDevice = chosen != null && settings.getProperty("onDevice") == "true"
+    override val store: CaptureStore get() = chosen?.takeIf { onDevice }?.let(::FolderStore) ?: appStore
+    override val storage get() = StorageChoice(chosen?.path, onDevice, home.path)
     override val sharers: List<Sharer> = listOf(LanSharer(), SaveSharer())
-    override val captureFolder: String = home.path
     override val canPick = true
 
+    override suspend fun chooseFolder(): Boolean {
+        val d = JFileChooser(chosen ?: home).apply {
+            dialogTitle = "Folder for captures and sessions"
+            fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        }
+        if (d.showDialog(window, "Use this folder") != JFileChooser.APPROVE_OPTION) return false
+        val f = d.selectedFile ?: return false
+        if (!f.isDirectory || !f.canWrite()) throw LinkException("${f.path} cannot be written")
+        chosen = f
+        putSetting("folder", f.path)
+        useDeviceFolder(true)
+        return true
+    }
+
+    override fun useDeviceFolder(on: Boolean) {
+        onDevice = on && chosen != null
+        putSetting("onDevice", onDevice.toString())
+    }
+
     override suspend fun pick(): PickedFile? {
-        val d = FileDialog(window, "Open a trace", FileDialog.LOAD)
+        val d = FileDialog(window, "Open a trace or a session", FileDialog.LOAD)
         d.isVisible = true
         val name = d.file ?: return null
         return PickedFile(name, File(d.directory, name).readBytes())
@@ -95,7 +119,7 @@ private class FolderStore(private val folder: File) : CaptureStore {
         }
     }
 
-    override fun list() = folder.listFiles { f -> f.name.endsWith(".trace") }.orEmpty().map { StoredCapture(it.name, it.length(), it.lastModified()) }
+    override fun list() = folder.listFiles { f -> isOurs(f.name) }.orEmpty().map { StoredCapture(it.name, it.length(), it.lastModified()) }
     override fun read(name: String) = File(folder, File(name).name).readBytes()
     override fun delete(name: String) {
         File(folder, File(name).name).delete()

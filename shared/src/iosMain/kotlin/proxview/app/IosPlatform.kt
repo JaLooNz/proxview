@@ -29,16 +29,21 @@ import platform.Foundation.writeData
 import platform.Foundation.writeToFile
 import platform.UIKit.UIActivityViewController
 import platform.UIKit.UIApplication
+import platform.UIKit.UIDocumentPickerDelegateProtocol
+import platform.UIKit.UIDocumentPickerViewController
 import platform.UIKit.UIViewController
 import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.UIKit.popoverPresentationController
+import platform.UniformTypeIdentifiers.UTTypeFolder
+import platform.darwin.NSObject
 import platform.posix.memcpy
 import proxview.app.links.BleProvider
 import proxview.app.links.WifiProvider
 import proxview.core.log.CaptureFile
 import proxview.core.log.CaptureStore
 import proxview.core.log.StoredCapture
+import proxview.core.log.isOurs
 import proxview.core.share.OpenShare
 import proxview.core.share.SharedFile
 import proxview.core.share.Sharer
@@ -47,6 +52,7 @@ import proxview.core.transport.LinkException
 import proxview.core.transport.LinkKind
 import proxview.core.transport.LinkProvider
 import proxview.core.transport.Transport
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -66,9 +72,41 @@ internal fun NSData.toBytes(): ByteArray {
 
 class IosPlatform : Platform {
     override val links: List<LinkProvider> = listOf(BleProvider(), WifiProvider(), NoUsb())
-    override val store: CaptureStore = DocumentStore()
+    private val defaults = NSUserDefaults.standardUserDefaults
+    private val appStore = DocumentStore(NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).first() as String)
+    private var chosen: NSURL? = defaults.dataForKey("folder")?.let(::fromBookmark)
+    private var onDevice = chosen != null && defaults.boolForKey("onDevice")
+    override val store: CaptureStore get() = chosen?.path?.takeIf { onDevice }?.let(::DocumentStore) ?: appStore
+    override val storage get() = StorageChoice(chosen?.lastPathComponent, onDevice, "In the Files app: On My iPhone, ProxView")
+    private var picker: FolderPicker? = null        // the system holds it only weakly
+
+    // the access lasts until the app ends
+    private fun fromBookmark(data: NSData): NSURL? =
+        NSURL.URLByResolvingBookmarkData(data, 0uL, null, null, null)?.takeIf { it.startAccessingSecurityScopedResource() }
+
+    override suspend fun chooseFolder(): Boolean {
+        val top = topController() ?: return false
+        val answer = CompletableDeferred<NSURL?>()
+        val delegate = FolderPicker(answer).also { picker = it }
+        val view = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeFolder))
+        view.delegate = delegate
+        top.presentViewController(view, animated = true, completion = null)
+        val url = answer.await()
+        picker = null
+        if (url == null || !url.startAccessingSecurityScopedResource()) return false
+        val bookmark = url.bookmarkDataWithOptions(0uL, null, null, null) ?: throw LinkException("This folder cannot be used")
+        chosen?.stopAccessingSecurityScopedResource()
+        chosen = url
+        defaults.setObject(bookmark, forKey = "folder")
+        useDeviceFolder(true)
+        return true
+    }
+
+    override fun useDeviceFolder(on: Boolean) {
+        onDevice = on && chosen != null
+        defaults.setBool(onDevice, forKey = "onDevice")
+    }
     override val sharers: List<Sharer> = listOf(ShareSheet())
-    override val captureFolder = "In the Files app: On My iPhone, ProxView"
 
     override fun captureRunning(running: Boolean) {
         UIApplication.sharedApplication.idleTimerDisabled = running
@@ -85,8 +123,17 @@ private class NoUsb : LinkProvider {
     override fun open(device: DeviceRef): Transport = throw LinkException(unavailable)
 }
 
-private class DocumentStore : CaptureStore {
-    private val folder = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, true).first() as String
+private class FolderPicker(private val answer: CompletableDeferred<NSURL?>) : NSObject(), UIDocumentPickerDelegateProtocol {
+    override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
+        answer.complete(didPickDocumentsAtURLs.firstOrNull() as? NSURL)
+    }
+
+    override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) {
+        answer.complete(null)
+    }
+}
+
+private class DocumentStore(private val folder: String) : CaptureStore {
     private val manager = NSFileManager.defaultManager
     private val format = NSDateFormatter().apply {
         dateFormat = "yyyyMMdd-HHmmss"
@@ -106,7 +153,7 @@ private class DocumentStore : CaptureStore {
     }
 
     override fun list(): List<StoredCapture> =
-        manager.contentsOfDirectoryAtPath(folder, null).orEmpty().map { it as String }.filter { it.endsWith(".trace") }.map {
+        manager.contentsOfDirectoryAtPath(folder, null).orEmpty().map { it as String }.filter(::isOurs).map {
             val a = manager.attributesOfItemAtPath(path(it), null).orEmpty()
             StoredCapture(it, (a[NSFileSize] as? NSNumber)?.longLongValue ?: 0, (((a[NSFileModificationDate] as? NSDate)?.timeIntervalSince1970 ?: 0.0) * 1000).toLong())
         }
@@ -130,17 +177,17 @@ private class ShareSheet : Sharer {
             it.data.toData().writeToFile(path, true)
             NSURL.fileURLWithPath(path)
         }
-        val top = top() ?: throw LinkException("Open the app first")
+        val top = topController() ?: throw LinkException("Open the app first")
         val sheet = UIActivityViewController(activityItems = urls, applicationActivities = null)
         // an iPad wants to know where the bubble points to
         sheet.popoverPresentationController?.sourceView = top.view
         top.presentViewController(sheet, animated = true, completion = null)
         return null
     }
+}
 
-    private fun top(): UIViewController? {
-        val windows = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>().flatMap { it.windows.filterIsInstance<UIWindow>() }
-        var c = (windows.firstOrNull { it.isKeyWindow() } ?: windows.firstOrNull())?.rootViewController
-        while (true) c = c?.presentedViewController ?: return c
-    }
+private fun topController(): UIViewController? {
+    val windows = UIApplication.sharedApplication.connectedScenes.filterIsInstance<UIWindowScene>().flatMap { it.windows.filterIsInstance<UIWindow>() }
+    var c = (windows.firstOrNull { it.isKeyWindow() } ?: windows.firstOrNull())?.rootViewController
+    while (true) c = c?.presentedViewController ?: return c
 }

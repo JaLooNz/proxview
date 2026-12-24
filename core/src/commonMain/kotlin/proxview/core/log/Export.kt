@@ -13,13 +13,15 @@ enum class ExportFormat(val extension: String, val mime: String, val label: Stri
     TRACE("trace", "application/octet-stream", "Proxmark trace"),
     CSV("csv", "text/csv", "Frame list, CSV"),
     TEXT("txt", "text/plain", "Frames and APDUs, text"),
+    /** Only of a file that is one, see [Session] */
+    SESSION(Session.EXTENSION, "application/octet-stream", "ProxView session, with note and log"),
     JSON("jsonl", "application/x-ndjson", "A JSON object for each frame"),
 }
 
 /** Makes the other formats out of a trace. */
 object Export {
     fun convert(trace: ByteArray, format: ExportFormat, stamp: String = ""): ByteArray = when (format) {
-        ExportFormat.TRACE -> trace
+        ExportFormat.TRACE, ExportFormat.SESSION -> trace
         ExportFormat.CSV -> csv(trace, stamp).encodeToByteArray()
         ExportFormat.TEXT -> text(trace, stamp).encodeToByteArray()
         ExportFormat.JSON -> json(trace).encodeToByteArray()

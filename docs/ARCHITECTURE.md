@@ -27,12 +27,12 @@ All of it is in `core/src/commonMain`, a program without a user interface can us
 | APDU | `ApduAssembler`, `ApduDecoder`, `Tlv` | blocks to APDUs, commands, status words, TLV |
 | Timing | `TimingRules`, `TimingWindow` | when a frame was allowed to start, for ISO/IEC 14443 and EMV |
 | Live view | `CaptureModel`, `Timeline` | rows for lists, bars for the timeline, what is visible, what was tapped |
-| Logging | `CaptureStore`, `CaptureFile`, `Export` | the file that grows with the capture, CSV, text, JSON lines |
+| Logging | `CaptureStore`, `CaptureFile`, `Session`, `Export` | the file that grows with the capture, sessions, CSV, text, JSON lines |
 | Sharing | `Sharer`, `SharePage`, `QrCode` | AirDrop and others behind one interface, the page in the local network |
 
 Rules for it:
 
-- `core` has no code of a platform. A new system needs a `Platform`: links, a folder, sharers.
+- `core` has no code of a platform. A new system needs a `Platform`: links, a folder of the app and one that the user chooses, sharers.
 - The file comes before the screen. What was shown is on the disk.
 - One thread for the state. Links have their own threads and hand over through a channel.
 - The results are those of the desktop client: the tests compare the frame list with its `trace export`, the times with its `trace check`.
@@ -48,6 +48,14 @@ Apple gives nobody else an interface for it. So there are three ways behind `Sha
 | Windows, Linux, other Android phones | a page in the local network with a random address and a QR code |
 
 The page has no encryption. Whoever is in the network and knows the address can read the files while the code is open.
+
+## Sessions and folders
+
+A `.pvsession` file is a line `ProxView session 1`, lines of `key=value`, an empty line and the trace as it is. Unknown keys are skipped.
+`trace-bytes` is the length of the trace, a file that was cut short is not opened. Captures stay `.trace` files that the desktop client reads.
+
+The device folder: a directory on Windows and Linux, the storage access framework on Android, a security-scoped bookmark on iOS. If it
+cannot be written when a capture starts, the capture goes to the app folder and the log says so.
 
 ## Time limits
 

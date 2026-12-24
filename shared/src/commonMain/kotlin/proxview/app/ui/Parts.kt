@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -20,6 +24,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import proxview.app.AppState
 import proxview.core.share.OpenShare
 import proxview.core.share.QrCode
 
@@ -29,6 +34,33 @@ fun CheckRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
         Checkbox(on, onCheckedChange = onChange)
         Text(label)
     }
+}
+
+@Composable
+fun SaveSession(state: AppState) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = true }) { Text("Save session") }
+    if (!open) return
+    var name by remember { mutableStateOf(state.title.substringBeforeLast('.')) }
+    var note by remember { mutableStateOf(state.sessionNote) }
+    AlertDialog(
+        onDismissRequest = { open = false },
+        title = { Text("Save session") },
+        text = {
+            Column {
+                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                OutlinedTextField(note, { note = it }, Modifier.padding(top = 8.dp), label = { Text("Note: reader, card, what you tried") }, minLines = 3)
+                Text("Keeps the capture, the note, the log and the place where you are.", Modifier.padding(top = 8.dp))
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                open = false
+                state.saveSession(name, note)
+            }, enabled = name.isNotBlank()) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+    )
 }
 
 /** The address of the page in the local network. It is there until this is closed. */

@@ -85,9 +85,16 @@ private class MemoryStore : CaptureStore {
 
 private class TestPlatform : Platform {
     override val links: List<LinkProvider> = listOf(PlayedDevice())
-    override val store = MemoryStore()
+    private val memory = MemoryStore()
+    private val device = MemoryStore()
+    override val store get() = if (onDevice) device else memory
     override val sharers: List<Sharer> = listOf(LanSharer())
-    override val captureFolder = "memory"
+    private var onDevice = false
+    override val storage get() = StorageChoice("Documents", onDevice, "memory")
+    override suspend fun chooseFolder() = true
+    override fun useDeviceFolder(on: Boolean) {
+        onDevice = on
+    }
     private val settings = HashMap<String, String>()
     override fun setting(key: String) = settings[key]
     override fun putSetting(key: String, value: String) {
@@ -124,6 +131,9 @@ class AppTest {
         assertEquals(null, state.error)
         assertEquals(sample("session.trace").toList(), platform.store.files.values.single().toList())
 
+        state.saveSession("door reader", "Test note")
+        assertEquals("door reader.pvsession", state.title)
+
         // a frame with limits
         val row = assertNotNull(state.rows.filterIsInstance<Row.FrameRow>().firstOrNull { it.late })
         state.goToFrame(row.key)
@@ -151,6 +161,35 @@ class AppTest {
             picture("7-share")
             state.closeShare()
         }
+        waitForIdle()
+    }
+
+    @Test
+    fun sessionComesBack() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val platform = TestPlatform()
+        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        setContent { App(state) }
+        state.importFile("apdus.trace", ApduSample.trace())
+        state.goToApdu(state.apdus[3].key)
+        state.saveSession("card 1", "Payment card at the test reader")
+        assertEquals(null, state.error)
+        val file = platform.store.read("card 1.pvsession")
+        state.closeCapture()
+
+        // another folder has other files, and takes the session as a file from elsewhere
+        state.useDeviceFolder(true)
+        assertEquals(0, state.files.size)
+        state.importFile("card 1.pvsession", file)
+        assertEquals("card 1.pvsession", state.title)
+        assertEquals("Payment card at the test reader", state.sessionNote)
+        assertEquals(state.apdus[3].key, state.selectedApdu)
+        assertEquals(Tab.APDUS, state.tab)
+        picture("10-session")
+        state.importFile("x", "ProxView session 1\nbroken".encodeToByteArray())
+        assertNotNull(state.error)
+        state.error = null
+        state.useDeviceFolder(false)
+        assertEquals(2, state.files.size)
         waitForIdle()
     }
 

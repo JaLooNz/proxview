@@ -127,9 +127,14 @@ private fun StatusBar(state: AppState) {
                 DeviceState.CLOSED -> if (state.title.isNotEmpty()) OutlinedButton(onClick = { state.closeCapture() }) { Text("Close") }
             }
         }
-        if (state.deviceState == DeviceState.READY) {
-            CheckRow("FeliCa as well", state.felica, state::chooseFelica)
+        if (!state.sniffing && (state.deviceState == DeviceState.READY || state.title.isNotEmpty())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (state.deviceState == DeviceState.READY) CheckRow("FeliCa as well", state.felica, state::chooseFelica)
+                Spacer(Modifier.weight(1f))
+                if (state.title.isNotEmpty()) SaveSession(state)
+            }
         }
+        if (state.sessionNote.isNotEmpty()) Text(state.sessionNote, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
         if (state.sniffing) {
             val s = state.signal
             val warning = when {

@@ -19,6 +19,7 @@ import proxview.core.live.TimeSpan
 import proxview.core.log.CaptureFile
 import proxview.core.log.Export
 import proxview.core.log.ExportFormat
+import proxview.core.log.Session
 import proxview.core.log.StoredCapture
 import proxview.core.share.OpenShare
 import proxview.core.share.SharedFile
@@ -82,6 +83,12 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         private set
 
     val files = mutableStateListOf<StoredCapture>()
+    var storage by mutableStateOf(platform.storage)
+        private set
+
+    /** The note of the session that is open */
+    var sessionNote by mutableStateOf("")
+        private set
     val log = mutableStateListOf<LogLine>()
     var openShare by mutableStateOf<OpenShare?>(null)
         private set
@@ -159,7 +166,16 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         val c = client ?: return@launch
         val name = "hf-${platform.store.stamp()}.trace"
         clear(name)
-        file = platform.store.create(name)
+        file = try {
+            platform.store.create(name)
+        } catch (e: Exception) {
+            // an SD card that is gone, for example. The capture matters more
+            if (!platform.storage.onDevice) throw e
+            platform.useDeviceFolder(false)
+            storage = platform.storage
+            note("The device folder cannot be written, the capture goes to the app folder: ${e.message}", true)
+            platform.store.create(name)
+        }
         lostFrames = 0
         lostPackets = 0
         signal = SignalState()
@@ -226,6 +242,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         apdus.clear()
         model = CaptureModel(rows, apdus, showCardNumbers = showCardNumbers)
         title = name
+        sessionNote = ""
         span = null
         selectedFrame = null
         selectedApdu = null
@@ -291,12 +308,99 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             return@launch
         }
         val data = platform.store.read(name)
+        val session = Session.read(data)
+        if (session == null && Session.isSession(data)) {
+            fail("$name is damaged or of a newer version")
+            return@launch
+        }
         clear(name)
         follow = false
-        model.add(data)
+        lostFrames = session?.lostFrames ?: 0
+        lostPackets = session?.lostPackets ?: 0
+        model.add(session?.trace ?: data)
         model.finish()
         version++
         tab = if (tab == Tab.FILES) Tab.FRAMES else tab
+        if (session != null) restore(session)
+    }
+
+    private fun restore(s: Session) {
+        sessionNote = s.note
+        s.span?.let { span = TimeSpan(it.first, it.second) }
+        s.frame?.let { n -> selectedFrame = rows.firstOrNull { it is Row.FrameRow && it.frame.number == n }?.key }
+        s.apdu?.let { selectedApdu = apdus.getOrNull(it)?.key }
+        Tab.entries.firstOrNull { it.name == s.tab }?.let { tab = it }
+        if (s.log.isNotEmpty()) {
+            note("Log of the session $title:")
+            log += s.log.map { LogLine(it.stamp, it.text, it.warning) }
+        }
+        jump++
+    }
+
+    /** The capture that is open, with a note, the place in it and the log. */
+    fun saveSession(name: String, text: String): Job = launch {
+        val from = title
+        if (sniffing || from.isEmpty()) return@launch
+        val stored = platform.store.read(from)
+        val old = Session.read(stored)
+        val s = Session(
+            trace = old?.trace ?: stored,
+            capture = old?.capture ?: from,
+            note = text,
+            tab = if (tab == Tab.FILES) "" else tab.name,
+            span = span?.let { it.from to it.to },
+            frame = (rows.firstOrNull { it.key == selectedFrame } as? Row.FrameRow)?.frame?.number,
+            apdu = apdus.indexOfFirst { it.key == selectedApdu }.takeIf { it >= 0 },
+            lostFrames = lostFrames,
+            lostPackets = lostPackets,
+            log = old?.log ?: log.map { Session.Line(it.stamp, it.text, it.warning) },
+        )
+        val target = safe(name.removeSuffix(".${Session.EXTENSION}").trim()).ifEmpty { "session" } + ".${Session.EXTENSION}"
+        if (target != from && files.any { it.name == target }) {
+            fail("There is a session $target already. Take another name")
+            return@launch
+        }
+        write(target, s.write())
+        title = target
+        sessionNote = text
+        note("Session $target saved")
+        refreshFiles()
+    }
+
+    private fun write(name: String, data: ByteArray) {
+        val f = platform.store.create(name)
+        try {
+            f.append(data)
+        } finally {
+            f.close()
+        }
+    }
+
+    private fun safe(s: String) = s.map { if (it.isLetterOrDigit() || it in "._- ") it else '_' }.joinToString("")
+
+    // ---------------------------------------------------------------- folder
+
+    fun chooseFolder(): Job = launch {
+        if (sniffing) return@launch
+        if (platform.chooseFolder()) folderChanged()
+    }
+
+    fun useDeviceFolder(on: Boolean): Job = launch {
+        if (sniffing) return@launch
+        if (on && storage.deviceFolder == null) {
+            if (!platform.chooseFolder()) return@launch
+        } else {
+            platform.useDeviceFolder(on)
+        }
+        folderChanged()
+    }
+
+    private fun folderChanged() {
+        storage = platform.storage
+        // what is open belongs to the other folder
+        clear("")
+        refreshFiles()
+        note("Captures go to " + if (storage.onDevice) "the device folder ${storage.deviceFolder}" else "the app folder")
     }
 
     fun delete(name: String): Job = launch {
@@ -308,21 +412,21 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
 
     /** A file from elsewhere, received over AirDrop for example. */
     fun importFile(name: String, data: ByteArray) {
-        if (Export.frames(data).isEmpty()) return fail("$name is not a trace of a Proxmark")
-        val safe = name.substringAfterLast('/').map { if (it.isLetterOrDigit() || it in "._-") it else '_' }.joinToString("")
-        var target = if (safe.endsWith(".trace")) safe else "$safe.trace"
+        val extension = if (Session.read(data) != null) Session.EXTENSION else "trace"
+        if (extension == "trace" && Export.frames(data).isEmpty()) return fail("$name is not a trace of a Proxmark or a session")
+        val safe = safe(name.substringAfterLast('/'))
+        var target = if (safe.endsWith(".$extension")) safe else "$safe.$extension"
         if (files.any { it.name == target }) target = "${platform.store.stamp()}-$target"
-        val f = platform.store.create(target)
-        f.append(data)
-        f.close()
+        write(target, data)
         refreshFiles()
         open(target)
     }
 
     fun share(name: String, formats: Set<ExportFormat>, sharer: Sharer): Job = launch {
-        val trace = platform.store.read(name)
-        val base = name.removeSuffix(".trace")
-        val files = formats.map { SharedFile("$base.${it.extension}", it.mime, Export.convert(trace, it, base)) }
+        val stored = platform.store.read(name)
+        val trace = Session.read(stored)?.trace ?: stored
+        val base = name.substringBeforeLast('.')
+        val files = formats.map { SharedFile("$base.${it.extension}", it.mime, if (it == ExportFormat.SESSION) stored else Export.convert(trace, it, base)) }
         openShare = sharer.share(files)
     }
 

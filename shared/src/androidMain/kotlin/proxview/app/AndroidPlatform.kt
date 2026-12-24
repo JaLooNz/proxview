@@ -8,6 +8,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
@@ -28,6 +30,7 @@ import proxview.app.links.WifiProvider
 import proxview.core.log.CaptureFile
 import proxview.core.log.CaptureStore
 import proxview.core.log.StoredCapture
+import proxview.core.log.isOurs
 import proxview.core.share.OpenShare
 import proxview.core.share.SharedFile
 import proxview.core.share.Sharer
@@ -47,11 +50,16 @@ class AndroidPlatform(private val app: Context, private val service: (Boolean) -
     private var document: ActivityResultLauncher<Array<String>>? = null
     private var permitted: CompletableDeferred<Boolean>? = null
     private var picked: CompletableDeferred<Uri?>? = null
+    private var tree: ActivityResultLauncher<Uri?>? = null
+    private var folder: CompletableDeferred<Uri?>? = null
 
     override val links: List<LinkProvider> = listOf(BleProvider(), UsbProvider(app), WifiProvider())
-    override val store: CaptureStore = FolderStore(File(app.filesDir, "captures"))
+    private val appStore = FolderStore(File(app.filesDir, "captures"))
+    private var chosen: Uri? = prefs.getString("folder", null)?.let(Uri::parse)?.takeIf(::usable)
+    private var onDevice = chosen != null && prefs.getBoolean("onDevice", false)
+    override val store: CaptureStore get() = chosen?.takeIf { onDevice }?.let { TreeStore(app, it) } ?: appStore
+    override val storage get() = StorageChoice(chosen?.let(::folderName), onDevice, "Only this app sees it. Uninstalling the app deletes it")
     override val sharers: List<Sharer> = listOf(AndroidSharer(true), AndroidSharer(false), LanSharer())
-    override val captureFolder = "The captures are in this app until you share or delete them."
     override val canPick = true
 
     /** In `onCreate`. */
@@ -60,6 +68,7 @@ class AndroidPlatform(private val app: Context, private val service: (Boolean) -
         permissions = a.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
             permitted?.complete(r.filterKeys { it != Manifest.permission.POST_NOTIFICATIONS }.values.all { it })
         }
+        tree = a.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { folder?.complete(it) }
         document = a.registerForActivityResult(ActivityResultContracts.OpenDocument()) { picked?.complete(it) }
     }
 
@@ -67,6 +76,7 @@ class AndroidPlatform(private val app: Context, private val service: (Boolean) -
         if (activity === a) activity = null
         permitted?.complete(false)
         picked?.complete(null)
+        folder?.complete(null)
     }
 
     override suspend fun permit(kind: LinkKind): Boolean {
@@ -86,6 +96,29 @@ class AndroidPlatform(private val app: Context, private val service: (Boolean) -
         val answer = CompletableDeferred<Boolean>().also { permitted = it }
         (permissions ?: return false).launch(ask.toTypedArray())
         return answer.await()
+    }
+
+    private fun usable(uri: Uri) = app.contentResolver.persistedUriPermissions.any { it.uri == uri && it.isWritePermission }
+
+    // "primary:Documents/Captures"
+    private fun folderName(uri: Uri) = DocumentsContract.getTreeDocumentId(uri).substringAfter(':').ifEmpty { "The whole storage" }
+
+    override suspend fun chooseFolder(): Boolean {
+        val answer = CompletableDeferred<Uri?>().also { folder = it }
+        (tree ?: return false).launch(chosen)
+        val uri = answer.await() ?: return false
+        val access = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        app.contentResolver.takePersistableUriPermission(uri, access)
+        chosen?.takeIf { it != uri }?.let { old -> runCatching { app.contentResolver.releasePersistableUriPermission(old, access) } }
+        chosen = uri
+        prefs.edit().putString("folder", uri.toString()).apply()
+        useDeviceFolder(true)
+        return true
+    }
+
+    override fun useDeviceFolder(on: Boolean) {
+        onDevice = on && chosen != null
+        prefs.edit().putBoolean("onDevice", onDevice).apply()
     }
 
     override fun captureRunning(running: Boolean) = service(running)
@@ -157,6 +190,53 @@ class AndroidPlatform(private val app: Context, private val service: (Boolean) -
     }
 }
 
+private fun stampNow(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+
+/** A folder that the user chose, on the phone, an SD card or of another app. */
+private class TreeStore(app: Context, private val tree: Uri) : CaptureStore {
+    private class Entry(val uri: Uri, val file: StoredCapture)
+
+    private val resolver = app.contentResolver
+    private val root = DocumentsContract.getTreeDocumentId(tree)
+
+    private fun entries(): List<Entry> {
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED)
+        val out = ArrayList<Entry>()
+        resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, root), columns, null, null, null)?.use {
+            while (it.moveToNext()) {
+                val name = it.getString(1) ?: continue
+                if (isOurs(name)) out += Entry(DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0)), StoredCapture(name, it.getLong(2), it.getLong(3)))
+            }
+        }
+        return out
+    }
+
+    private fun find(name: String) = entries().firstOrNull { it.file.name == name }?.uri
+
+    override fun create(name: String): CaptureFile {
+        // a second one of the same name would get another name
+        val uri = find(name) ?: DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, root), "application/octet-stream", name)
+            ?: throw LinkException("$name cannot be written")
+        val out = resolver.openOutputStream(uri, "wt") ?: throw LinkException("$name cannot be written")
+        return object : CaptureFile {
+            override val name = name
+            override fun append(data: ByteArray) {
+                out.write(data)
+                out.flush()
+            }
+            override fun close() = out.close()
+        }
+    }
+
+    override fun list() = entries().map { it.file }
+    override fun read(name: String) = find(name)?.let { resolver.openInputStream(it) }?.use { it.readBytes() } ?: throw LinkException("$name is gone")
+    override fun delete(name: String) {
+        find(name)?.let { DocumentsContract.deleteDocument(resolver, it) }
+    }
+
+    override fun stamp() = stampNow()
+}
+
 private class FolderStore(private val folder: File) : CaptureStore {
     init {
         folder.mkdirs()
@@ -171,13 +251,13 @@ private class FolderStore(private val folder: File) : CaptureStore {
         }
     }
 
-    override fun list() = folder.listFiles { f -> f.name.endsWith(".trace") }.orEmpty().map { StoredCapture(it.name, it.length(), it.lastModified()) }
+    override fun list() = folder.listFiles { f -> isOurs(f.name) }.orEmpty().map { StoredCapture(it.name, it.length(), it.lastModified()) }
     override fun read(name: String) = File(folder, File(name).name).readBytes()
     override fun delete(name: String) {
         File(folder, File(name).name).delete()
     }
 
-    override fun stamp(): String = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date())
+    override fun stamp() = stampNow()
 }
 
 internal actual fun localAddresses(): List<String> = NetworkInterface.getNetworkInterfaces().toList()

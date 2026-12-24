@@ -38,13 +38,18 @@ targets:
           - CFBundleTypeName: Proxmark trace
             LSHandlerRank: Owner
             CFBundleTypeRole: Viewer
-            LSItemContentTypes: [io.github.jaloonz.proxview.trace]
+            LSItemContentTypes: [io.github.jaloonz.proxview.trace, io.github.jaloonz.proxview.session]
         UTExportedTypeDeclarations:
           - UTTypeIdentifier: io.github.jaloonz.proxview.trace
             UTTypeDescription: Proxmark trace
             UTTypeConformsTo: [public.data]
             UTTypeTagSpecification:
               public.filename-extension: [trace]
+          - UTTypeIdentifier: io.github.jaloonz.proxview.session
+            UTTypeDescription: ProxView session
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [pvsession]
     sources:
       - Sources
     preBuildScripts:

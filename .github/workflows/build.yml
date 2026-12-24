@@ -25,6 +25,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Test
         run: .github/gradle.sh :core:jvmTest :shared:jvmTest
+      # the Kotlin side of iOS, there is not always a Mac
+      - name: Compile for iOS
+        run: .github/gradle.sh :shared:compileKotlinIosArm64
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -115,7 +118,7 @@ jobs:
 
   ios:
     name: iOS
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
       - uses: maxim-lobanov/setup-xcode@v1
