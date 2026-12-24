@@ -23,12 +23,14 @@ fun ProxViewTheme(content: @Composable () -> Unit) {
     val colors = if (dark) {
         darkColorScheme(
             primary = Color(0xFF6FD6AE), onPrimary = Color(0xFF00382A), secondary = Color(0xFF8DBDFF), background = Color(0xFF101413), surface = Color(0xFF101413),
+            secondaryContainer = Color(0xFF1E4D3E), onSecondaryContainer = Color(0xFFC8F2E0),
             surfaceVariant = Color(0xFF26302D), onSurfaceVariant = Color(0xFFB4C2BD), surfaceContainerHigh = Color(0xFF1D2523), surfaceContainerHighest = Color(0xFF1D2523),
             outline = Color(0xFF7E8D88), outlineVariant = Color(0xFF3C4A46),
         )
     } else {
         lightColorScheme(
             primary = Color(0xFF0B6E4F), secondary = Color(0xFF1D5FA8), background = Color(0xFFFAFCFB), surface = Color(0xFFFAFCFB),
+            secondaryContainer = Color(0xFFC3E8D8), onSecondaryContainer = Color(0xFF07382A),
             surfaceVariant = Color(0xFFE2EBE7), onSurfaceVariant = Color(0xFF4A5853), surfaceContainerHigh = Color(0xFFEDF3F0), surfaceContainerHighest = Color(0xFFEDF3F0),
             outline = Color(0xFF6F7E79), outlineVariant = Color(0xFFC3CFCA),
         )
