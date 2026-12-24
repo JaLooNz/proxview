@@ -429,7 +429,7 @@ class AppTest {
         val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
         val trace = ApduSample.trace()
         val end = CaptureModel().also { it.add(trace) }.end
-        val field = listOf(FieldChange(-60_000, false, 40), FieldChange(-30_000, true, 4200), FieldChange(60_000, true, 5600), FieldChange(end + 20_000, false, 60))
+        val field = listOf(FieldChange(0, true, 4200), FieldChange(60_000, true, 5600), FieldChange(end + 10_000, false, 60), FieldChange(end + 80_000, true, 5500))
         state.importFile("field.pvsession", Session(trace, field = field).write())
         setContent { App(state) }
         waitForIdle()

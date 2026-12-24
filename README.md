@@ -4,7 +4,7 @@ Live HF captures of a Proxmark 5 on Windows, Linux, Android and iOS: what reader
 timeline against the time limits of ISO/IEC 14443 and EMV, and export.
 
 It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, B and FeliCa sniffer that sends live frames, branch
-[`pm5-sniff-live-wireless`](https://github.com/JaLooNz/proxmark3/tree/pm5-sniff-live-wireless).
+[`pm5-sniff-live-field`](https://github.com/JaLooNz/proxmark3/tree/pm5-sniff-live-field). `pm5-sniff-live-wireless` works too, without the RF field.
 
 **State: tested with simulated devices and signals only, not with a real Proxmark 5 yet.**
 
