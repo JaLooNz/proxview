@@ -1,0 +1,148 @@
+package proxview.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import proxview.app.AppState
+import proxview.app.Tab
+import proxview.core.device.DeviceState
+
+@Composable
+fun App(state: AppState) {
+    ProxViewTheme {
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                if (state.client == null && state.title.isEmpty() && state.tab != Tab.FILES && state.tab != Tab.LOG) {
+                    Tabs(state)
+                    ConnectScreen(state)
+                } else {
+                    StatusBar(state)
+                    Tabs(state)
+                    Box(Modifier.weight(1f)) {
+                        when (state.tab) {
+                            Tab.FRAMES -> FramesScreen(state)
+                            Tab.APDUS -> ApdusScreen(state)
+                            Tab.TIMELINE -> TimelineScreen(state)
+                            Tab.FILES -> FilesScreen(state)
+                            Tab.LOG -> LogScreen(state)
+                        }
+                    }
+                }
+            }
+        }
+        state.error?.let { text ->
+            AlertDialog(
+                onDismissRequest = { state.error = null },
+                confirmButton = { TextButton(onClick = { state.error = null }) { Text("OK") } },
+                text = { Text(text) },
+            )
+        }
+        state.openShare?.let { ShareCode(it, state::closeShare) }
+    }
+}
+
+@Composable
+private fun Tabs(state: AppState) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        for (t in Tab.entries) {
+            val on = state.tab == t
+            Column(
+                Modifier.semantics { selected = on }.clickable(role = Role.Tab) { state.tab = t }.padding(horizontal = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    t.label,
+                    Modifier.padding(vertical = 12.dp),
+                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                Box(Modifier.height(2.dp).width(36.dp).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background))
+            }
+        }
+    }
+    HorizontalDivider()
+}
+
+@Composable
+private fun StatusBar(state: AppState) {
+    val marks = LocalMarks.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val text = when (state.deviceState) {
+                DeviceState.CONNECTING -> "Connecting to ${state.device?.name}"
+                DeviceState.READY -> "${state.device?.name} is ready"
+                DeviceState.SNIFFING -> "Capturing"
+                DeviceState.STOPPING -> "Getting the last frames"
+                DeviceState.CLOSED -> if (state.title.isEmpty()) "Not connected" else state.title
+            }
+            Column(Modifier.weight(1f)) {
+                Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                state.version      // the counts belong to it
+                if (state.title.isNotEmpty()) {
+                    val m = state.model
+                    Text(
+                        "${m.frames} frames, ${state.apdus.size} APDUs, ${m.crcErrors} CRC errors, ${m.limitsBroken} outside time limits",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            when (state.deviceState) {
+                DeviceState.READY -> {
+                    Button(onClick = { state.start() }) { Text("Start") }
+                    TextButton(onClick = { state.disconnect() }) { Text("Disconnect") }
+                }
+                DeviceState.SNIFFING -> Button(onClick = { state.stop() }) { Text("Stop") }
+                DeviceState.CONNECTING -> OutlinedButton(onClick = { state.disconnect() }) { Text("Cancel") }
+                DeviceState.STOPPING -> {}
+                DeviceState.CLOSED -> if (state.title.isNotEmpty()) OutlinedButton(onClick = { state.closeCapture() }) { Text("Close") }
+            }
+        }
+        if (state.deviceState == DeviceState.READY) {
+            CheckRow("FeliCa as well", state.felica, state::chooseFelica)
+        }
+        if (state.sniffing) {
+            val s = state.signal
+            val warning = when {
+                s.tooStrong -> "Signal too strong. Move the antenna away from the reader"
+                s.weakA -> "Type A card too weak. Move the antenna closer to the card"
+                s.weakB -> "Type B card too weak. Move the antenna closer to the card"
+                else -> null
+            }
+            if (warning != null) Text(warning, color = marks.warning, fontWeight = FontWeight.SemiBold)
+        }
+        if (state.lostFrames + state.lostPackets > 0) {
+            Text("Lost: ${state.lostFrames} frames, ${state.lostPackets} packets", color = marks.bad)
+        }
+        Spacer(Modifier.height(2.dp))
+    }
+}

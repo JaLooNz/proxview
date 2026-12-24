@@ -1,0 +1,162 @@
+name: Build
+
+on:
+  push:
+    branches: [main, "build/**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Test
+        run: .github/gradle.sh :core:jvmTest :shared:jvmTest
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: screenshots
+          path: shared/build/screenshots
+          if-no-files-found: ignore
+
+  # the pictures of the tests, for the documentation
+  screenshots:
+    name: Screenshots
+    if: always() && github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: screenshots, path: pictures }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd pictures
+          git init -q -b screenshots
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -qm "Screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" screenshots
+
+  android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/key.jks"
+            echo "PROXVIEW_KEYSTORE=$RUNNER_TEMP/key.jks" >> "$GITHUB_ENV"
+          fi
+      - name: Build
+        env:
+          PROXVIEW_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PROXVIEW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          PROXVIEW_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          .github/gradle.sh :androidApp:assembleRelease
+          mkdir out && cp androidApp/build/outputs/apk/release/*.apk out/ProxView-android.apk
+      - uses: actions/upload-artifact@v6
+        with: { name: ProxView-android, path: out }
+
+  desktop:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux, os: ubuntu-latest, package: packageDeb }
+          - { name: Windows, os: windows-latest, package: packageMsi }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build
+        run: |
+          .github/gradle.sh :shared:createDistributable :shared:${{ matrix.package }}
+          mkdir out
+          cp shared/build/compose/binaries/main/{deb/*.deb,msi/*.msi} out/ 2>/dev/null || true
+          cd shared/build/compose/binaries/main/app
+          if [ "$RUNNER_OS" = Windows ]; then
+            7z a -bso0 "$GITHUB_WORKSPACE/out/ProxView-windows-portable.zip" ProxView
+          else
+            tar czf "$GITHUB_WORKSPACE/out/ProxView-linux.tar.gz" ProxView
+          fi
+          ls -la "$GITHUB_WORKSPACE/out"
+      - uses: actions/upload-artifact@v6
+        with: { name: "ProxView-${{ matrix.name }}", path: out }
+
+  ios:
+    name: iOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: maxim-lobanov/setup-xcode@v1
+        with: { xcode-version: latest-stable }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Compile
+        run: .github/gradle.sh :shared:compileKotlinIosArm64
+      - name: Build
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          cd iosApp
+          xcodegen
+          set -o pipefail
+          xcodebuild -project ProxView.xcodeproj -scheme ProxView -configuration Release -sdk iphoneos \
+            -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | tail -40 ||
+            { echo "::error title=xcodebuild::$(grep -E 'error:|^e: ' build.log | sort -u | head -20 | tr '\n' '|' | sed 's/|/%0A/g')"; exit 1; }
+          # without a signature, the tools that install it sign it with your Apple ID
+          mkdir -p ../out/Payload
+          cp -R build/Build/Products/Release-iphoneos/ProxView.app ../out/Payload/
+          cd ../out
+          zip -qr ProxView-ios-unsigned.ipa Payload
+          rm -rf Payload
+      - uses: actions/upload-artifact@v6
+        with: { name: ProxView-iOS-unsigned, path: out }
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, android, desktop, ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { pattern: "ProxView-*", path: files, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd files
+          sha256sum * > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "ProxView $GITHUB_REF_NAME" --generate-notes --prerelease

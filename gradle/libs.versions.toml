@@ -1,0 +1,29 @@
+[versions]
+agp = "9.2.1"
+android-compile = "36"
+android-min = "26"
+android-target = "35"
+compose = "1.11.1"
+coroutines = "1.11.0"
+jvm = "17"
+kable = "0.43.1"
+kotlin = "2.4.0"
+ktor = "3.3.2"
+
+[libraries]
+androidx-core = { module = "androidx.core:core-ktx", version = "1.17.0" }
+compose-activity = { module = "androidx.activity:activity-compose", version = "1.13.0" }
+coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
+coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
+jserialcomm = { module = "com.fazecast:jSerialComm", version = "2.11.0" }
+kable = { module = "com.juul.kable:kable-core", version.ref = "kable" }
+kable-permissions = { module = "com.juul.kable:kable-default-permissions", version.ref = "kable" }
+ktor-network = { module = "io.ktor:ktor-network", version.ref = "ktor" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+compose = { id = "org.jetbrains.compose", version.ref = "compose" }
+compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

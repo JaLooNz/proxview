@@ -1,0 +1,71 @@
+# Architecture and plan
+
+One Kotlin code base. What the app knows and does is common code, the four systems only bring links, files and sharing.
+
+```
+ androidApp   iosApp   desktop (shared/jvmMain)
+        \        |        /
+         shared: user interface (Compose), AppState, Platform
+                 links: BleProvider, WifiProvider  +  USB of Android and of Windows / Linux
+                          |
+         core: pure Kotlin, no dependency but coroutines
+           transport  ->  device  ->  trace  ->  live   ->  rows, bars
+                                        |->  apdu
+                                        |->  timing
+                                        |->  log       share
+```
+
+## The common API
+
+All of it is in `core/src/commonMain`, a program without a user interface can use it as well.
+
+| Layer | Interface | Does |
+|---|---|---|
+| Link | `LinkProvider`, `Transport` | finds devices, a stream of bytes over USB, BLE or Wi-Fi. The rest does not know which |
+| Device | `SnifferClient`, `CaptureListener` | connects, starts, stops, counts lost frames and packets, watches the signal |
+| Trace | `TraceParser`, `FrameDecoder` | records to frames with type A / B / F, name, CRC, parity |
+| APDU | `ApduAssembler`, `ApduDecoder`, `Tlv` | blocks to APDUs, commands, status words, TLV |
+| Timing | `TimingRules`, `TimingWindow` | when a frame was allowed to start, for ISO/IEC 14443 and EMV |
+| Live view | `CaptureModel`, `Timeline` | rows for lists, bars for the timeline, what is visible, what was tapped |
+| Logging | `CaptureStore`, `CaptureFile`, `Export` | the file that grows with the capture, CSV, text, JSON lines |
+| Sharing | `Sharer`, `SharePage`, `QrCode` | AirDrop and others behind one interface, the page in the local network |
+
+Rules for it:
+
+- `core` has no code of a platform. A new system needs a `Platform`: links, a folder, sharers.
+- The file comes before the screen. What was shown is on the disk.
+- One thread for the state. Links have their own threads and hand over through a channel.
+- The results are those of the desktop client: the tests compare the frame list with its `trace export`, the times with its `trace check`.
+
+## AirDrop
+
+Apple gives nobody else an interface for it. So there are three ways behind `Sharer`:
+
+| Where | How |
+|---|---|
+| iOS | the share sheet of the system |
+| Android | Quick Share, which sends to AirDrop on the phones that Google lists for it. The receiver has to choose *Everyone for 10 minutes* |
+| Windows, Linux, other Android phones | a page in the local network with a random address and a QR code |
+
+The page has no encryption. Whoever is in the network and knows the address can read the files while the code is open.
+
+## Time limits
+
+`TimingRules` follows the session: FWT and SFGT from ATS or ATQB, S(WTX), the bit rates. The limits and tolerances are
+those of `trace check`, with its references. A few windows of the standards depend on things that are not in a trace; they are not shown.
+
+| Box | ISO/IEC 14443 | EMV |
+|---|---|---|
+| Card answers, type A | n = 9: 1172 or 1236 periods for ATQA, UID and SAK, later answers up to FWT | the same |
+| Card answers, type B | 2304 periods at least, ATQB 7296 at most, then up to FWT | the same |
+| Reader goes on | 1172 periods, type B: TR2, or SFGT | 6780 periods, or SFGT with its addition |
+| Reader gives up | after FWT | after FWT + 49152 periods, 26.4 ms later at most |
+| Next poll | type A 7000 periods from start to start | 5.1 ms without modulation, 3 ms after a type A poll without an answer |
+
+## Next
+
+1. A run with a real Proxmark 5: each link, a long capture, a weak signal.
+2. The numbers of an APDU next to its bar, measuring between two points of the timeline.
+3. The full `trace check` in the app, not only the times.
+4. JSON lines over TCP while a capture runs, for other programs.
+5. Older firmware without live frames: fetch the trace at the end.

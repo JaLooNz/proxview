@@ -1,0 +1,194 @@
+package proxview.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import proxview.app.AppState
+import proxview.core.live.ApduRow
+import proxview.core.live.Row as LiveRow
+import proxview.core.trace.CrcState
+import proxview.core.trace.Frame
+import proxview.core.trace.hex
+
+private val mono = FontFamily.Monospace
+
+private fun ms(us: Double): String {
+    val t = (us + 0.5).toLong()
+    return "${t / 1000}.${(t % 1000).toString().padStart(3, '0')}"
+}
+
+/** Follows the end while a capture runs, and goes to a row when somebody asks for it. */
+@Composable
+private fun Scrolling(state: AppState, list: LazyListState, size: Int, index: () -> Int) {
+    LaunchedEffect(size, state.follow) {
+        if (state.follow && state.sniffing && size > 0) list.scrollToItem(size - 1)
+    }
+    LaunchedEffect(state.jump) {
+        if (state.jump > 0) {
+            val i = index()
+            if (i >= 0) list.scrollToItem(maxOf(0, i - 2))
+        }
+    }
+}
+
+@Composable
+fun FramesScreen(state: AppState) {
+    var filter by remember { mutableStateOf("") }
+    LaunchedEffect(state.jump) { if (state.jump > 0) filter = "" }
+    val words = filter.trim().uppercase().split(' ').filter { it.isNotEmpty() }
+    val shown = if (words.isEmpty()) state.rows else state.rows.filter { r -> r is LiveRow.FrameRow && words.all { matches(r, it) } }
+    val list = rememberLazyListState()
+    Scrolling(state, list, shown.size) { state.rows.indexOfFirst { it.key == state.selectedFrame } }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), label = { Text("Filter: bytes, a name, type:B, reader, card, late, crc") }, singleLine = true)
+            if (state.sniffing) CheckRow("Follow", state.follow) { state.follow = it }
+        }
+        if (shown.isEmpty()) {
+            Text(if (state.sniffing) "Nothing yet. Frames show up after the reader's first polling command." else "No frames", Modifier.padding(16.dp))
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = list) {
+            items(shown, key = { it.key }) { row ->
+                when (row) {
+                    is LiveRow.FrameRow -> FrameItem(state, row)
+                    is LiveRow.PollRow -> Text(
+                        "${row.count} polling commands without an answer",
+                        Modifier.fillMaxWidth().background(if (state.selectedFrame == row.key) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background).padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    is LiveRow.NoteRow -> Text(
+                        row.text,
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                        color = if (row.warning) LocalMarks.current.warning else MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun matches(r: LiveRow.FrameRow, word: String): Boolean {
+    val f = r.frame
+    return when {
+        word.startsWith("TYPE:") -> word.drop(5) == f.type.letter.toString()
+        word == "READER" -> !f.response
+        word == "CARD" -> f.response
+        word == "LATE" -> r.late
+        word == "CRC" -> f.crc == CrcState.BAD
+        else -> word in f.name.uppercase() || word in f.data.hex("")
+    }
+}
+
+@Composable
+private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
+    val f: Frame = row.frame
+    val marks = LocalMarks.current
+    val open = state.selectedFrame == row.key
+    Column(
+        Modifier.fillMaxWidth().background(if (open) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background)
+            .clickable { state.toggleFrame(row.key) }.padding(horizontal = 12.dp, vertical = 5.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (f.response) "\u2190 Card" else "\u2192 Reader", color = if (f.response) marks.card else marks.reader, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            Text(f.type.letter.toString(), fontSize = 13.sp)
+            Text(f.name, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (f.crc == CrcState.BAD) Text("CRC", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            if (row.late) Text("Time", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("${ms(f.startUs)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        }
+        val bytes = f.data.hex()
+        if (open) {
+            SelectionContainer { Text(bytes, fontFamily = mono, fontSize = 13.sp) }
+        } else {
+            Text(bytes, fontFamily = mono, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (open) {
+            Text("${f.data.size} bytes, ${ms(f.endUs - f.startUs)} ms, CRC ${f.crc.name.lowercase()}", fontSize = 12.sp)
+            if (f.parityErrors.isNotEmpty()) Text("Wrong parity: byte ${f.parityErrors.joinToString { (it + 1).toString() }}", color = marks.bad, fontSize = 12.sp)
+            for (l in row.limits) Text(l.text(), color = if (l.met) MaterialTheme.colorScheme.onSurface else marks.bad, fontSize = 12.sp)
+            TextButton(onClick = { state.showInTimeline(f.start, f.end) }) { Text("Show in timeline") }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+}
+
+@Composable
+fun ApdusScreen(state: AppState) {
+    val list = rememberLazyListState()
+    Scrolling(state, list, state.apdus.size) { state.apdus.indexOfFirst { it.key == state.selectedApdu } }
+    Column(Modifier.fillMaxSize()) {
+        CheckRow("Show card numbers", state.showCardNumbers, state::chooseCardNumbers)
+        if (state.apdus.isEmpty()) Text("No APDUs. They come with ISO/IEC 14443-4 cards, after RATS or ATTRIB.", Modifier.padding(16.dp))
+        LazyColumn(Modifier.fillMaxSize(), state = list) {
+            items(state.apdus, key = { it.key }) { ApduItem(state, it) }
+        }
+    }
+}
+
+@Composable
+private fun ApduItem(state: AppState, row: ApduRow) {
+    val marks = LocalMarks.current
+    val a = row.apdu
+    val open = state.selectedApdu == row.key
+    Column(
+        Modifier.fillMaxWidth().background(if (open) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background)
+            .clickable { state.toggleApdu(row.key) }.padding(horizontal = 12.dp, vertical = 7.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(if (a.response) "\u2190" else "\u2192", color = if (a.response) marks.card else marks.reader, fontWeight = FontWeight.Bold)
+            Text(row.text.title, Modifier.weight(1f), color = if (row.text.error) marks.bad else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
+            Text("${ms(Frame.tenths(a.start) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        }
+        if (open) {
+            SelectionContainer {
+                Column {
+                    for (d in row.text.details) Text(d, fontFamily = mono, fontSize = 12.sp)
+                }
+            }
+            Row {
+                TextButton(onClick = { state.showInTimeline(a.start, a.end) }) { Text("Show in timeline") }
+                TextButton(onClick = { state.goToFramesOf(row) }) { Text("Show frames") }
+            }
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+}
+
+@Composable
+fun LogScreen(state: AppState) {
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+        items(state.log) { l ->
+            Text("${l.stamp}  ${l.text}", Modifier.padding(vertical = 3.dp), color = if (l.warning) LocalMarks.current.warning else MaterialTheme.colorScheme.onSurface, fontFamily = mono, fontSize = 12.sp)
+        }
+    }
+}

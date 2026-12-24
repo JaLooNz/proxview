@@ -1,0 +1,182 @@
+package proxview.app
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.test.DesktopComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
+import org.jetbrains.skia.EncodedImageFormat
+import org.jetbrains.skia.Image
+import proxview.app.ui.App
+import proxview.core.device.DeviceState
+import proxview.core.live.Row
+import proxview.core.log.CaptureFile
+import proxview.core.log.CaptureStore
+import proxview.core.log.ExportFormat
+import proxview.core.log.StoredCapture
+import proxview.core.share.Sharer
+import proxview.core.transport.DeviceRef
+import proxview.core.transport.LinkKind
+import proxview.core.transport.LinkProvider
+import proxview.core.transport.Transport
+
+private fun sample(name: String) = File("../core/src/jvmTest/resources/$name").readBytes()
+
+/** Answers like a PM5 and plays a capture. */
+private class PlayedDevice : Transport, LinkProvider {
+    override val kind = LinkKind.USB
+    override val device = DeviceRef(LinkKind.USB, "test", "Test device", "USB")
+    private val out = Channel<ByteArray>(Channel.UNLIMITED)
+    override val incoming: Flow<ByteArray> = out.receiveAsFlow()
+    override fun devices() = flowOf(listOf(device))
+    override fun open(device: DeviceRef): Transport = this
+    override suspend fun open() {}
+    override suspend fun close() {
+        out.close()
+    }
+
+    private fun reply(cmd: Int, data: ByteArray = ByteArray(0)) {
+        val n = data.size or 0x8000
+        out.trySend("PM3b".encodeToByteArray() + byteArrayOf(n.toByte(), (n shr 8).toByte(), 0, 0, cmd.toByte(), (cmd shr 8).toByte()) + data + "b3".encodeToByteArray())
+    }
+
+    override suspend fun write(data: ByteArray) {
+        when (val cmd = data[6].toInt() and 0xFF or (data[7].toInt() and 0xFF shl 8)) {
+            0x0112 -> reply(cmd, sample("capabilities.bin"))
+            0x1424 -> out.trySend(sample("session.wire"))
+            0x0118 -> reply(0x1424)
+        }
+    }
+}
+
+private class MemoryStore : CaptureStore {
+    val files = LinkedHashMap<String, ByteArray>()
+    override fun create(name: String): CaptureFile {
+        files[name] = ByteArray(0)
+        return object : CaptureFile {
+            override val name = name
+            override fun append(data: ByteArray) {
+                files[name] = files[name]!! + data
+            }
+            override fun close() {}
+        }
+    }
+    override fun list() = files.map { StoredCapture(it.key, it.value.size.toLong(), 0) }
+    override fun read(name: String) = files[name]!!
+    override fun delete(name: String) {
+        files.remove(name)
+    }
+    override fun stamp() = "20260101-120000"
+}
+
+private class TestPlatform : Platform {
+    override val links: List<LinkProvider> = listOf(PlayedDevice())
+    override val store = MemoryStore()
+    override val sharers: List<Sharer> = listOf(LanSharer())
+    override val captureFolder = "memory"
+    private val settings = HashMap<String, String>()
+    override fun setting(key: String) = settings[key]
+    override fun putSetting(key: String, value: String) {
+        settings[key] = value
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+class AppTest {
+    /** The pictures are for the documentation, `build/screenshots`. */
+    private fun DesktopComposeUiTest.picture(name: String) {
+        waitForIdle()
+        val image = Image.makeFromBitmap(captureToImage().asSkiaBitmap())
+        File("build/screenshots").apply { mkdirs() }.resolve("$name.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    }
+
+    @Test
+    fun captureFromConnectToShare() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val platform = TestPlatform()
+        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        setContent { App(state) }
+        onNodeWithText("Test device").assertExists()
+        picture("1-connect")
+
+        onNodeWithText("Test device").performClick()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
+        waitForIdle()
+        onNodeWithText("Start").performClick()
+        waitUntil(timeoutMillis = 5000) { state.model.frames > 20 }
+        picture("2-capture")
+        waitForIdle()
+        onNodeWithText("Stop").performClick()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
+        assertEquals(null, state.error)
+        assertEquals(sample("session.trace").toList(), platform.store.files.values.single().toList())
+
+        // a frame with limits
+        val row = assertNotNull(state.rows.filterIsInstance<Row.FrameRow>().firstOrNull { it.late })
+        state.goToFrame(row.key)
+        picture("3-frame")
+
+        for (tab in Tab.entries) {
+            state.tab = tab
+            waitForIdle()
+        }
+        state.tab = Tab.TIMELINE
+        picture("4-timeline")
+        state.showInTimeline(row.frame.start - 20000, row.frame.end)
+        picture("5-timeline-limits")
+        for (label in listOf("+", "All")) onNodeWithText(label).performClick()
+
+        state.tab = Tab.FILES
+        picture("6-files")
+        state.share(state.files[0].name, setOf(ExportFormat.CSV), platform.sharers[0])
+        waitUntil(timeoutMillis = 5000) { state.openShare != null || state.error != null }
+        // a build machine without a network has no address
+        val share = state.openShare
+        if (share != null) {
+            val page = java.net.URI(share.address).toURL().readText()
+            assertTrue("session" in page || ".csv" in page, page)
+            picture("7-share")
+            state.closeShare()
+        }
+        waitForIdle()
+    }
+
+    /** Taps the bar of an APDU, that has to lead to it in the list. */
+    @Test
+    fun barLeadsToTheApdu() = runDesktopComposeUiTest(width = 900, height = 700) {
+        val platform = TestPlatform()
+        val state = AppState(platform, CoroutineScope(Dispatchers.Unconfined))
+        state.importFile("apdus.trace", ApduSample.trace())
+        assertTrue(state.apdus.size >= 4, "${state.error}")
+        assertEquals(null, state.error)
+        setContent { App(state) }
+        val apdu = state.apdus[0]
+        state.showInTimeline(apdu.apdu.start, apdu.apdu.end)
+        picture("8-apdu-timeline")
+        // the lane of the reader's APDUs is the first one of the chart
+        val root = onRoot()
+        root.performTouch(Offset(450f, 215f))
+        waitForIdle()
+        if (state.tab == Tab.TIMELINE) for (y in 150..330 step 15) {
+            root.performTouch(Offset(450f, y.toFloat()))
+            waitForIdle()
+            if (state.tab == Tab.APDUS) break
+        }
+        assertEquals(Tab.APDUS, state.tab)
+        assertEquals(apdu.key, state.selectedApdu)
+        picture("9-apdu")
+    }
+}

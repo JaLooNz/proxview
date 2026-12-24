@@ -1,0 +1,58 @@
+package proxview.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import proxview.core.share.OpenShare
+import proxview.core.share.QrCode
+
+@Composable
+fun CheckRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.clickable(role = Role.Checkbox) { onChange(!on) }.padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(on, onCheckedChange = onChange)
+        Text(label)
+    }
+}
+
+/** The address of the page in the local network. It is there until this is closed. */
+@Composable
+fun ShareCode(share: OpenShare, close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        confirmButton = { TextButton(onClick = close) { Text("Done") } },
+        title = { Text("Scan with the other phone") },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                val code = remember(share.address) { QrCode.of(share.address) }
+                if (code != null) {
+                    Canvas(Modifier.size(240.dp)) {
+                        drawRect(Color.White)
+                        val module = size.minDimension / (code.size + 8)
+                        for (y in 0 until code.size) for (x in 0 until code.size) {
+                            if (code[x, y]) drawRect(Color.Black, Offset((x + 4) * module, (y + 4) * module), Size(module + 0.5f, module + 0.5f))
+                        }
+                    }
+                }
+                SelectionContainer { Text(share.address, Modifier.padding(top = 12.dp)) }
+                Text("Both devices have to be in the same network. Closing this ends the share.", Modifier.padding(top = 12.dp))
+            }
+        },
+    )
+}

@@ -1,0 +1,167 @@
+package proxview.core
+
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.delay
+import proxview.core.device.CaptureListener
+import proxview.core.device.Cmd
+import proxview.core.device.DeviceState
+import proxview.core.device.Packets
+import proxview.core.device.SignalState
+import proxview.core.device.SnifferClient
+import proxview.core.live.CaptureModel
+import proxview.core.live.Row
+import proxview.core.transport.DeviceRef
+import proxview.core.transport.LinkException
+import proxview.core.transport.LinkKind
+import proxview.core.transport.Transport
+
+/** Answers like a PM5: 20 bytes at a time, as over BLE. */
+private class FakeDevice(val wire: ByteArray, val caps: ByteArray = resource("capabilities.bin"), val silent: Boolean = false) : Transport {
+    override val device = DeviceRef(LinkKind.BLE, "x", "x")
+    private val out = Channel<ByteArray>(Channel.UNLIMITED)
+    override val incoming: Flow<ByteArray> = out.consumeAsFlow()
+    val commands = ArrayList<Int>()
+
+    fun reply(cmd: Int, data: ByteArray = ByteArray(0), status: Int = 0) {
+        val n = data.size or 0x8000
+        send("PM3b".encodeToByteArray() + byteArrayOf(n.toByte(), (n shr 8).toByte(), status.toByte(), -1, cmd.toByte(), (cmd shr 8).toByte()) + data + "b3".encodeToByteArray())
+    }
+
+    fun send(d: ByteArray) = d.toList().chunked(20).forEach { out.trySend(it.toByteArray()) }
+    fun drop() = out.close(LinkException("out of range"))
+
+    override suspend fun open() {
+        send(byteArrayOf(1, 2, 0x50, 0x4D))         // the end of something older
+    }
+
+    override suspend fun write(data: ByteArray) {
+        val cmd = data[6].toInt() and 0xFF or (data[7].toInt() and 0xFF shl 8)
+        commands += cmd
+        if (silent) return
+        when (cmd) {
+            Cmd.CAPABILITIES -> reply(cmd, caps)
+            Cmd.HF_SNIFF_AB -> {
+                assertEquals(3, data[8].toInt())
+                send(wire)
+            }
+            Cmd.BREAK_LOOP -> reply(Cmd.HF_SNIFF_AB)
+        }
+    }
+
+    override suspend fun close() {
+        out.close()
+    }
+}
+
+private class Recorder : CaptureListener {
+    val model = CaptureModel()
+    var bytes = ByteArray(0)
+    var signal: SignalState? = null
+    var lost = 0L to 0L
+    var done = false
+    var error: String? = null
+
+    override fun records(records: ByteArray) {
+        bytes += records
+        model.add(records)
+    }
+    override fun message(text: String) = model.note(text)
+    override fun signal(state: SignalState) {
+        signal = state
+    }
+    override fun lost(frames: Long, packets: Long) {
+        lost = lost.first + frames to lost.second + packets
+    }
+    override fun finished(error: String?) {
+        model.finish()
+        done = true
+        this.error = error
+    }
+}
+
+class SnifferClientTest {
+    private fun run(device: FakeDevice, during: suspend (SnifferClient) -> Unit = { it.stop() }): Recorder = runBlocking {
+        val r = Recorder()
+        val client = SnifferClient(device, this)
+        withTimeout(10_000) {
+            client.connect()
+            assertEquals(DeviceState.READY, client.state.value)
+            client.start(true, r)
+            delay(50)
+            during(client)
+            while (!r.done) delay(5)
+            client.close()
+        }
+        r
+    }
+
+    @Test
+    fun capture() {
+        val r = run(FakeDevice(resource("session.wire")))
+        assertNull(r.error)
+        assertContentEquals(resource("session.trace"), r.bytes)
+        assertEquals(0L to 0L, r.lost)
+        assertTrue(r.signal!!.good)
+    }
+
+    @Test
+    fun pollingIsCounted() {
+        val r = run(FakeDevice(resource("polling.wire")))
+        val rows = r.model.rows
+        assertEquals(90, (rows[0] as Row.PollRow).count, rows.joinToString { if (it is Row.PollRow) "${it.count}" else if (it is Row.NoteRow) it.text else (it as Row.FrameRow).frame.name })
+        assertEquals(listOf("REQA", "ATQA", "REQB", "ATQB"), rows.drop(1).map { (it as Row.FrameRow).frame.name })
+        assertTrue(r.signal!!.tooStrong)
+        assertTrue(r.signal!!.weakA)
+    }
+
+    @Test
+    fun missingPacketIsTold() {
+        val w = resource("session.wire")
+        fun size(at: Int) = (w[at + 4].toInt() and 0xFF or (w[at + 5].toInt() and 0x7F shl 8)) + 12
+        val a = size(0)
+        val r = run(FakeDevice(w.copyOfRange(0, a) + w.copyOfRange(a + size(a), w.size)))
+        assertEquals(1L, r.lost.second)
+    }
+
+    @Test
+    fun damagedBytesAreSkipped() {
+        val r = run(FakeDevice(byteArrayOf(9, 9, 0x50) + "PM3b".encodeToByteArray() + byteArrayOf(-1, -1, 0, 0) + resource("session.wire")))
+        assertContentEquals(resource("session.trace"), r.bytes)
+    }
+
+    @Test
+    fun linkBreaks() {
+        val d = FakeDevice(resource("session.wire"))
+        val r = run(d) { d.drop() }
+        assertTrue("out of range" in r.error!!)
+        assertContentEquals(resource("session.trace"), r.bytes)
+    }
+
+    @Test
+    fun firmwareWithoutLiveFrames() {
+        assertTrue("does not send live frames" in run(FakeDevice(ByteArray(0))).error!!)
+    }
+
+    @Test
+    fun otherDevices() {
+        val noPm5 = resource("capabilities.bin").also { it[12] = 0 }
+        assertFailsWith<LinkException> { run(FakeDevice(ByteArray(0), noPm5)) }
+        assertFailsWith<LinkException> { run(FakeDevice(ByteArray(0), silent = true)) }
+    }
+
+    @Test
+    fun commandFormat() {
+        // `hw ping` without data, from the desktop client's sources
+        assertContentEquals(byteArrayOf(0x50, 0x4D, 0x33, 0x61, 0, 0x80.toByte(), 9, 1), Packets.command(Cmd.PING).copyOf(8))
+    }
+}
