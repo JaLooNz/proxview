@@ -41,6 +41,7 @@ Click a block: the command in it
 ## APDUs
 
 Blocks put together to commands and responses. The small timeline goes to the one that you click. Card numbers are masked unless you tick *Show card numbers*.
+The raw bytes under Frames and in shared files always have them.
 
 APDUs
 

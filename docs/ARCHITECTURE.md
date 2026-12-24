@@ -23,7 +23,7 @@ All of it is in `core/src/commonMain`, a program without a user interface can us
 |---|---|---|
 | Link | `LinkProvider`, `Transport` | finds devices, a stream of bytes over USB, BLE or Wi-Fi. The rest does not know which |
 | Device | `SnifferClient`, `CaptureListener` | connects, starts, stops, counts lost frames and packets, watches the signal |
-| Trace | `TraceParser`, `FrameDecoder` | records to frames with type A / B / F, name, CRC, parity |
+| Trace | `TraceParser`, `FrameDecoder`, `FrameReader`, `FrameSegments` | records to frames with type A / B / F, name, CRC, parity, what is in them, which bytes are framing and which payload |
 | APDU | `ApduAssembler`, `ApduDecoder`, `Tlv` | blocks to APDUs, commands, status words, TLV |
 | Timing | `TimingRules`, `TimingWindow` | when a frame was allowed to start, for ISO/IEC 14443 and EMV |
 | Live view | `CaptureModel`, `Timeline` | rows for lists, bars for the timeline, what is visible, what was tapped |
