@@ -92,6 +92,8 @@ private class PlayedDevice : Transport, LinkProvider {
     override suspend fun write(data: ByteArray) {
         when (val cmd = data[6].toInt() and 0xFF or (data[7].toInt() and 0xFF shl 8)) {
             0x0112 -> reply(cmd, sample("capabilities.bin"))
+            // 82 %, charging
+            0x0184 -> reply(cmd, byteArrayOf(1, 1, 82, 0) + ByteArray(13) + byteArrayOf(2, 100))
             0x1424 -> out.trySend(wire)
             0x0118 -> reply(0x1424)
         }
@@ -168,6 +170,10 @@ class AppTest {
         onNodeWithText("Test device").performClick()
         waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
         waitForIdle()
+        waitUntil(timeoutMillis = 5000) { state.battery != null }
+        waitForIdle()
+        onNodeWithText("Battery 82%, charging").assertExists()
+        picture("battery")
         onNodeWithText("Start").performClick()
         waitUntil(timeoutMillis = 5000) { state.model.frames > 20 }
         picture("2-capture")

@@ -106,6 +106,15 @@ private fun StatusBar(state: AppState) {
             }
             Column(Modifier.weight(1f)) {
                 Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                state.battery?.let { b ->
+                    val what = if (b.fault) ", charger fault" else if (b.full) ", full" else if (b.charging) ", charging" else ""
+                    Text(
+                        "Battery ${b.percent}%$what" + if (state.sniffing) " before the capture" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (b.low || b.fault) marks.bad else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (b.low) FontWeight.SemiBold else null,
+                    )
+                }
                 state.version      // the counts belong to it
                 if (state.title.isNotEmpty()) {
                     val m = state.model

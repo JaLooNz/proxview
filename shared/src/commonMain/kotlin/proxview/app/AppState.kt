@@ -8,7 +8,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import proxview.core.device.Battery
 import proxview.core.device.CaptureListener
 import proxview.core.device.DeviceState
 import proxview.core.device.SignalState
@@ -60,6 +62,10 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         private set
     var deviceState by mutableStateOf(DeviceState.CLOSED)
         private set
+    /** Of the device, null if it has none. During a capture it is the one from before */
+    var battery by mutableStateOf<Battery?>(null)
+        private set
+    private var batteryJob: Job? = null
     var signal by mutableStateOf(SignalState())
         private set
     var lostFrames by mutableStateOf(0L)
@@ -176,7 +182,29 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         note("Connected to ${ref.name} over ${ref.kind.label}")
         if (ref.kind == LinkKind.WIFI) platform.putSetting("wifi", ref.id)
         link = provider to ref
-        if (automatic) begin(c)
+        battery = c.battery()
+        watchBattery(c)
+        if (automatic && c.state.value == DeviceState.READY) begin(c)
+    }
+
+    /** Now and then while no capture runs, and right after one. */
+    private fun watchBattery(c: SnifferClient) {
+        batteryJob?.cancel()
+        if (battery == null) return
+        batteryJob = scope.launch {
+            c.state.collectLatest { state ->
+                while (state == DeviceState.READY) {
+                    try {
+                        c.battery()?.let { battery = it }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // the link is gone, the state tells that
+                    }
+                    delay(BATTERY_MS)
+                }
+            }
+        }
     }
 
     /** The link broke, not by the user: try again until it is there or the user has enough. */
@@ -228,6 +256,8 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         device = null
         deviceState = DeviceState.CLOSED
         stateJob?.cancel()
+        batteryJob?.cancel()
+        battery = null
         startRetry()
     }
 
@@ -585,3 +615,5 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         openShare = null
     }
 }
+
+private const val BATTERY_MS = 30_000L

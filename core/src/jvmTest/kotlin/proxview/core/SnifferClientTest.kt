@@ -18,6 +18,8 @@ import proxview.core.device.DeviceState
 import proxview.core.device.Packets
 import proxview.core.device.SignalState
 import proxview.core.device.SnifferClient
+import proxview.core.device.Battery
+import proxview.core.trace.unhex
 import proxview.core.live.CaptureModel
 import proxview.core.live.FieldChange
 import proxview.core.live.Row
@@ -32,6 +34,7 @@ private class FakeDevice(val wire: ByteArray, val caps: ByteArray = resource("ca
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
     override val incoming: Flow<ByteArray> = out.consumeAsFlow()
     val commands = ArrayList<Int>()
+    var battery: ByteArray? = null
 
     fun reply(cmd: Int, data: ByteArray = ByteArray(0), status: Int = 0) {
         val n = data.size or 0x8000
@@ -51,6 +54,7 @@ private class FakeDevice(val wire: ByteArray, val caps: ByteArray = resource("ca
         if (silent) return
         when (cmd) {
             Cmd.CAPABILITIES -> reply(cmd, caps)
+            Cmd.BATTERY -> battery?.let { reply(cmd, it) }
             Cmd.HF_SNIFF_AB -> {
                 assertEquals(3, data[8].toInt())
                 send(wire)
@@ -125,6 +129,43 @@ class SnifferClientTest {
         val r = run(FakeDevice(packet))
         assertNull(r.error)
         assertEquals(listOf(FieldChange(100, true, 520), FieldChange(256, false, 5)), r.model.field)
+    }
+
+    @Test
+    fun battery() {
+        fun of(hex: String) = Battery.of(hex.unhex())
+        val rest = "00".repeat(12)
+        assertEquals(Battery(82, true, false, false), of("01015200${rest}000264"))
+        assertEquals(Battery(100, false, true, false), of("01016400${rest}000364"))
+        assertTrue(of("01010900${rest}000064")!!.low)
+        // no module, no gauge, too short
+        assertNull(of("00005200${rest}000264"))
+        assertNull(of("01005200${rest}000264"))
+        assertNull(of("0101"))
+
+        val d = FakeDevice(resource("session.wire"))
+        var before: Battery? = null
+        var during: Battery? = Battery(1, false, false, false)
+        runBlocking {
+            val c = SnifferClient(d, this)
+            c.connect()
+            assertNull(c.battery())                 // a firmware that does not know it
+            d.battery = "01015200${rest}000264".unhex()
+            before = c.battery()
+            val r = Recorder()
+            c.start(true, r)
+            val sent = d.commands.size
+            during = c.battery()
+            // it would end the capture
+            assertEquals(sent, d.commands.size)
+            delay(50)
+            c.stop()
+            while (!r.done) delay(5)
+            assertContentEquals(resource("session.trace"), r.bytes)
+            c.close()
+        }
+        assertEquals(82, before?.percent)
+        assertNull(during)
     }
 
     @Test

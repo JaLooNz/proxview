@@ -13,6 +13,7 @@ object Cmd {
     const val CAPABILITIES = 0x0112
     const val QUIT_SESSION = 0x0113
     const val BREAK_LOOP = 0x0118
+    const val BATTERY = 0x0184
     const val HF_SNIFF_AB = 0x1424
     const val HF_SNIFF_AB_LIVE = 0x1425
 

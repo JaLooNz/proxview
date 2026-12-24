@@ -8,6 +8,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import proxview.core.live.FieldChange
 import proxview.core.transport.LinkException
@@ -50,6 +52,7 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
     private var waiting: Pair<Int, CompletableDeferred<Packet>>? = null
     private var listener: CaptureListener? = null
     private val signal = SignalMonitor()
+    private val sending = Mutex()
     private var live = false
     private var sequence = 0L
     private var lost = 0L
@@ -72,6 +75,18 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
         }
     }
 
+    /** Null without a battery module. Not while a capture runs: any command ends that, so what it was before counts then */
+    suspend fun battery(): Battery? {
+        // one at a time, and none behind the start of a capture
+        if (waiting != null || !sending.tryLock()) return null
+        try {
+            if (_state.value != DeviceState.READY) return null
+            return request(Cmd.BATTERY, 700)?.takeIf { it.status == Cmd.SUCCESS }?.let { Battery.of(it.data) }
+        } finally {
+            sending.unlock()
+        }
+    }
+
     private suspend fun request(cmd: Int, timeoutMs: Long): Packet? {
         val answer = CompletableDeferred<Packet>()
         waiting = cmd to answer
@@ -80,6 +95,8 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
     }
 
     suspend fun start(felica: Boolean, listener: CaptureListener) {
+        // an answer that is on its way comes first
+        sending.withLock { }
         check(_state.value == DeviceState.READY) { "not ready" }
         this.listener = listener
         live = false
