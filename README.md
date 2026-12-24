@@ -22,7 +22,8 @@ It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, 
 - **Frames**: type, name, CRC, parity, times. Polling without an answer is counted in one line. Filter by bytes, name, type or side.
 - **APDUs**: out of the blocks, chained ones put together, with TLV objects and status words. Card numbers are masked unless you ask for them.
 - **Timeline**: a bar for each frame and each APDU, reader above, card below. Boxes show when the next frame was allowed to start. Tap
-  a bar to go to it. Zoom with two fingers or the wheel.
+  a bar to go to it. Drag to move, zoom with two fingers or the wheel, drag
+  the strip below to go anywhere in the capture.
 - **Files**: each capture is written to a `.trace` file as it comes. The desktop client reads it with `trace load`. Export as frame
   list (CSV), text or a JSON object a line.
 - **Recording**: by button, or by itself as soon as the device is connected; it then connects again when the link breaks. The start time is in the

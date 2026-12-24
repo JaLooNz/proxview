@@ -4,10 +4,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.swipe
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -24,6 +29,7 @@ import org.jetbrains.skia.Image
 import proxview.app.ui.App
 import proxview.core.device.DeviceState
 import proxview.core.live.Row
+import proxview.core.live.TimeSpan
 import proxview.core.log.CaptureFile
 import proxview.core.log.CaptureStore
 import proxview.core.log.ExportFormat
@@ -236,6 +242,79 @@ class AppTest {
         state.useDeviceFolder(false)
         assertEquals(2, state.files.size)
         waitForIdle()
+    }
+
+    /** Drag, pinch, wheel and the strip of the whole capture. What lies under the finger stays under it. */
+    @Test
+    fun timelineMovesAndZooms() = runDesktopComposeUiTest(width = 800, height = 700) {
+        val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
+        state.importFile("session.trace", sample("session.trace"))
+        setContent { App(state) }
+        state.span = TimeSpan(400_000.0, 800_000.0)
+        state.tab = Tab.TIMELINE
+        waitForIdle()
+        val chart = onNodeWithTag("chart")
+        val perPixel = 400_000.0 / 800
+
+        // many small steps between two pictures, and still all of the way
+        mainClock.autoAdvance = false
+        chart.performTouchInput {
+            down(Offset(600f, 200f))
+            repeat(40) { moveBy(Offset(-5f, 0f), delayMillis = 1) }
+            advanceEventTime(500)
+            up()
+        }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(400_000.0 + 200 * perPixel, state.span!!.from, 1.0)
+        assertEquals(400_000.0, state.span!!.length, 1.0)
+        assertEquals(Tab.TIMELINE, state.tab)
+
+        // the same with a mouse, back again
+        chart.performMouseInput {
+            moveTo(Offset(300f, 200f))
+            press()
+            repeat(20) { moveBy(Offset(10f, 0f)) }
+            advanceEventTime(500)
+            release()
+        }
+        waitForIdle()
+        assertEquals(400_000.0, state.span!!.from, 1.0)
+
+        chart.performMouseInput {
+            moveTo(Offset(200f, 200f))
+            scroll(-3f)
+        }
+        waitForIdle()
+        var s = state.span!!
+        assertTrue(s.length < 300_000, "${s.length}")
+        assertEquals(500_000.0, s.from + s.length / 4, 1.0)
+
+        chart.performTouchInput {
+            down(0, Offset(350f, 200f))
+            down(1, Offset(450f, 200f))
+            repeat(10) {
+                updatePointerBy(0, Offset(10f, 0f))
+                updatePointerBy(1, Offset(-1f, 0f))
+                move()
+            }
+            up(0)
+            up(1)
+        }
+        waitForIdle()
+        assertTrue(state.span!!.length > s.length * 2, "${s.length} ${state.span!!.length}")
+
+        // a flick goes on for a while
+        s = state.span!!
+        chart.performTouchInput { swipe(Offset(600f, 200f), Offset(500f, 200f), durationMillis = 60) }
+        waitForIdle()
+        assertTrue(state.span!!.from - s.from > 120 * s.length / 800, "no flick")
+
+        onNodeWithTag("overview").performTouchInput { click(Offset(1f, 10f)) }
+        waitForIdle()
+        assertTrue(state.span!!.from <= state.model.start)
+        state.showInTimeline(400_000, 600_000)
+        picture("12-timeline-overview")
     }
 
     /** Taps the bar of an APDU, that has to lead to it in the list. */

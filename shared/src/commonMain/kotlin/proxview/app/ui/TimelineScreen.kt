@@ -1,14 +1,22 @@
 package proxview.app.ui
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
@@ -18,24 +26,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.input.pointer.keyboardModifiers
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import proxview.app.AppState
 import proxview.core.live.Bar
 import proxview.core.live.TimeSpan
@@ -44,6 +63,10 @@ import proxview.core.timing.Standard
 
 /** From the top: the reader's APDUs and frames, the card's frames and APDUs. */
 private val LANES = listOf("Reader APDU", "Reader", "Card", "Card APDU")
+
+/** Parts of the height of a lane. */
+private const val BAR_TOP = 0.32f
+private const val BAR_HEIGHT = 0.42f
 private const val LIVE_WINDOW = 2_000_000 * TimeSpan.PERIODS_PER_US
 
 @Composable
@@ -85,9 +108,10 @@ fun TimelineScreen(state: AppState) {
             CheckRow("EMV limits", emv) { emv = it }
         }
         Text("Window ${Timeline.length(span.length)}", Modifier.padding(horizontal = 12.dp), style = MaterialTheme.typography.bodySmall)
-        Chart(state, span, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f))
+        Chart(state, span, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f).testTag("chart"))
+        Overview(state, span, ::show, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(30.dp).testTag("overview"))
         Text(
-            "Tap a bar to go to it. Boxes show when the next frame was allowed to start: ISO/IEC 14443 in the upper half of a lane, EMV in the lower half, red where the frame came outside. A box that is open on the right has no upper limit.",
+            "Drag to move, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
             Modifier.padding(12.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -114,45 +138,74 @@ private fun Chart(state: AppState, span: TimeSpan, iso: Boolean, emv: Boolean, s
     val now by rememberUpdatedState(span)
     val showNow by rememberUpdatedState(show)
     val model = state.model
+    val scope = rememberCoroutineScope()
+    var fling by remember { mutableStateOf<Job?>(null) }
 
     Canvas(
         modifier.pointerInput(model) {
-            detectTransformGestures { centroid, pan, zoom, _ ->
-                state.follow = false
-                val s = now
-                val perPixel = s.length / size.width
-                val at = s.from + centroid.x * perPixel
-                val z = if (zoom != 1f) s.zoom(1.0 / zoom, at) else s
-                showNow(z.move(-pan.x * (z.length / size.width)))
+            // Several events can come before the next picture, so this counts on from what was set last
+            fun current() = state.span ?: now
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                fling?.cancel()
+                val velocity = VelocityTracker().apply { addPosition(down.uptimeMillis, down.position) }
+                var way = Offset.Zero
+                var moving = false
+                var fingers = 1
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val pressed = event.changes.filter { it.pressed }
+                    if (pressed.isEmpty()) break
+                    fingers = maxOf(fingers, pressed.size)
+                    way += event.calculatePan()
+                    if (!moving) {
+                        if (pressed.size == 1 && abs(way.x) < viewConfiguration.touchSlop) continue
+                        moving = true
+                        state.span = now
+                        state.follow = false
+                    }
+                    val s = current()
+                    val perPixel = s.length / size.width
+                    val zoom = event.calculateZoom()
+                    val centre = event.calculateCentroid(useCurrent = false)
+                    val z = if (zoom != 1f && zoom > 0f && centre.isSpecified) s.zoom(1.0 / zoom, s.from + centre.x * perPixel) else s
+                    showNow(z.move(-event.calculatePan().x * (z.length / size.width)))
+                    if (pressed.size == 1) velocity.addPosition(pressed[0].uptimeMillis, pressed[0].position)
+                    event.changes.forEach { if (it.positionChanged()) it.consume() }
+                }
+                if (!moving) {
+                    tap(down.position, size.width.toFloat(), size.height.toFloat(), density, state, current())
+                } else if (fingers == 1) {
+                    val speed = velocity.calculateVelocity().x
+                    if (abs(speed) > 100f) fling = scope.launch {
+                        var before = 0f
+                        AnimationState(0f, speed).animateDecay(exponentialDecay(frictionMultiplier = 2f)) {
+                            val s = current()
+                            showNow(s.move(-(value - before) * s.length / size.width))
+                            before = value
+                        }
+                    }
+                }
             }
         }.pointerInput(model) {
-            // the wheel of a mouse
+            // the wheel of a mouse, sideways or with Shift it moves
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent()
                     if (event.type != PointerEventType.Scroll) continue
                     val change = event.changes.firstOrNull() ?: continue
-                    val s = now
+                    fling?.cancel()
+                    if (state.follow && state.sniffing || state.span == null) state.span = now
                     state.follow = false
-                    if (change.scrollDelta.x != 0f) {
-                        showNow(s.move(change.scrollDelta.x * s.length * 0.05))
+                    val s = state.span ?: now
+                    val side = change.scrollDelta.x + if (event.keyboardModifiers.isShiftPressed) change.scrollDelta.y else 0f
+                    if (side != 0f) {
+                        showNow(s.move(side * s.length * 0.05))
                     } else {
-                        showNow(s.zoom(if (change.scrollDelta.y > 0) 1.25 else 0.8, s.from + change.position.x * s.length / size.width))
+                        showNow(s.zoom(1.2.pow(change.scrollDelta.y.toDouble().coerceIn(-5.0, 5.0)), s.from + change.position.x * s.length / size.width))
                     }
                     change.consume()
                 }
-            }
-        }.pointerInput(model) {
-            detectTapGestures { p ->
-                val s = now
-                val axis = 28.dp.toPx()
-                val lane = ((p.y - axis) / ((size.height - axis) / LANES.size)).toInt()
-                if (p.y < axis || lane !in LANES.indices) return@detectTapGestures
-                val perPixel = s.length / size.width
-                val at = s.from + p.x * perPixel
-                val apdu = lane == 0 || lane == 3
-                val hit = Timeline.hit(if (apdu) model.apduBars else model.frameBars, at, lane >= 2, 16.dp.toPx() * perPixel) ?: return@detectTapGestures
-                if (apdu) state.goToApdu(hit.key) else state.goToFrame(hit.key)
             }
         },
     ) {
@@ -176,11 +229,14 @@ private fun Chart(state: AppState, span: TimeSpan, iso: Boolean, emv: Boolean, s
                 if (w.standard == Standard.ISO && !iso || w.standard == Standard.EMV && !emv) continue
                 val to = w.to
                 val left = x(w.from.toDouble())
-                val end = if (to != null) x(to.toDouble()) else maxOf(left, x(w.start.toDouble())) + 14.dp.toPx()
+                val end = if (to != null) x(to.toDouble()) else maxOf(left, x(w.start.toDouble())) + 8.dp.toPx()
                 if (end < 0 || left > size.width) continue
                 val color = if (!w.met) marks.bad else if (w.standard == Standard.ISO) marks.iso else marks.emv
-                val y = top + laneHeight * (if (w.standard == Standard.ISO) 0.06f else 0.52f)
-                limit(color, left, maxOf(end, left + least), y, laneHeight * 0.42f, open = to == null)
+                // thin, close to the bar: above it for ISO, below it for EMV
+                val height = minOf(7.dp.toPx(), laneHeight * 0.14f)
+                val gap = minOf(3.dp.toPx(), laneHeight * 0.05f)
+                val y = if (w.standard == Standard.ISO) top + laneHeight * BAR_TOP - gap - height else top + laneHeight * (BAR_TOP + BAR_HEIGHT) + gap + 2.dp.toPx()
+                limit(color, left, maxOf(end, left + least), y, height, open = to == null)
             }
         }
         for (b in frames) bar(b, axis + (if (b.response) 2 else 1) * laneHeight, laneHeight, x, least, if (b.response) marks.card else marks.reader, marks.bad, scheme.background, measurer)
@@ -194,27 +250,86 @@ private fun Chart(state: AppState, span: TimeSpan, iso: Boolean, emv: Boolean, s
     }
 }
 
+private fun tap(p: Offset, width: Float, height: Float, density: Float, state: AppState, s: TimeSpan) {
+    val axis = 28 * density
+    val lane = ((p.y - axis) / ((height - axis) / LANES.size)).toInt()
+    if (p.y < axis || lane !in LANES.indices) return
+    val perPixel = s.length / width
+    val apdu = lane == 0 || lane == 3
+    val bars = if (apdu) state.model.apduBars else state.model.frameBars
+    val hit = Timeline.hit(bars, s.from + p.x * perPixel, lane >= 2, 16.0 * density * perPixel) ?: return
+    if (apdu) state.goToApdu(hit.key) else state.goToFrame(hit.key)
+}
+
+/** The whole capture, with the window that the chart shows. Tap or drag to move it. */
+@Composable
+private fun Overview(state: AppState, span: TimeSpan, show: (TimeSpan) -> Unit, modifier: Modifier) {
+    val marks = LocalMarks.current
+    val scheme = MaterialTheme.colorScheme
+    val model = state.model
+    val whole = TimeSpan.around(model.start, model.end)
+    val wholeNow by rememberUpdatedState(whole)
+    val now by rememberUpdatedState(span)
+    val showNow by rememberUpdatedState(show)
+    Canvas(
+        modifier.pointerInput(model) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                state.follow = false
+                val length = now.length
+                fun at(x: Float) = wholeNow.from + x / size.width * wholeNow.length
+                // inside the window it is taken where the finger is, elsewhere it comes there
+                val grip = (at(down.position.x) - now.from).takeIf { it in 0.0..length } ?: (length / 2)
+                fun go(x: Float) = showNow(TimeSpan(at(x) - grip, at(x) - grip + length))
+                go(down.position.x)
+                drag(down.id) {
+                    go(it.position.x)
+                    it.consume()
+                }
+            }
+        },
+    ) {
+        drawRect(scheme.surfaceVariant)
+        val x = { t: Double -> ((t - whole.from) / whole.length * size.width).toFloat() }
+        for (b in Timeline.visible(model.frameBars, whole, size.width.toInt())) {
+            val left = x(b.start.toDouble())
+            drawRect(
+                if (b.bad) marks.bad else if (b.response) marks.card else marks.reader,
+                Offset(left, if (b.response) size.height / 2 else 3f),
+                Size(maxOf(1f, x(b.end.toDouble()) - left), size.height / 2 - 3f),
+            )
+        }
+        val left = x(span.from).coerceIn(0f, size.width)
+        val right = x(span.to).coerceIn(0f, size.width)
+        val least = 8.dp.toPx()
+        val wide = maxOf(right - left, least)
+        val from = left.coerceAtMost(size.width - wide)
+        drawRect(scheme.primary.copy(alpha = 0.18f), Offset(from, 0f), Size(wide, size.height))
+        drawRect(scheme.primary, Offset(from, 0f), Size(wide, size.height), style = Stroke(2.dp.toPx()))
+    }
+}
+
 private fun DrawScope.limit(color: Color, from: Float, to: Float, y: Float, height: Float, open: Boolean) {
     val left = from.coerceIn(-4f, size.width + 4f)
     val right = to.coerceIn(-4f, size.width + 4f)
     drawRect(color.copy(alpha = 0.18f), Offset(left, y), Size(right - left, height))
     if (open) {
         // no line on the right
-        drawLine(color, Offset(left, y), Offset(left, y + height), 1.5f)
-        drawLine(color, Offset(left, y), Offset(right, y), 1.5f)
-        drawLine(color, Offset(left, y + height), Offset(right, y + height), 1.5f)
+        drawLine(color, Offset(left, y), Offset(left, y + height), 1f)
+        drawLine(color, Offset(left, y), Offset(right, y), 1f)
+        drawLine(color, Offset(left, y + height), Offset(right, y + height), 1f)
     } else {
-        drawRect(color, Offset(left, y), Size(right - left, height), style = Stroke(1.5f))
+        drawRect(color, Offset(left, y), Size(right - left, height), style = Stroke(1f))
     }
 }
 
 private fun DrawScope.bar(b: Bar, top: Float, height: Float, x: (Double) -> Float, least: Float, color: Color, bad: Color, text: Color, measurer: TextMeasurer) {
     val left = x(b.start.toDouble()).coerceIn(-4f, size.width + 4f)
     val right = maxOf(x(b.end.toDouble()), left + least).coerceIn(-4f, size.width + 8f)
-    val y = top + height * 0.3f
-    val h = height * 0.44f
+    val y = top + height * BAR_TOP
+    val h = height * BAR_HEIGHT
     drawRect(color, Offset(left, y), Size(right - left, h))
-    if (b.bad) drawRect(bad, Offset(left, y + h), Size(right - left, 3.dp.toPx()))
+    if (b.bad) drawRect(bad, Offset(left, y + h), Size(right - left, 2.dp.toPx()))
     val visible = maxOf(left, 0f)
     if (right - visible > 26.dp.toPx() && b.label.isNotEmpty()) {
         clipRect(visible, y, minOf(right, size.width), y + h) {
