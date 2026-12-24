@@ -72,7 +72,7 @@ fun FramesScreen(state: AppState) {
     Scrolling(state, list, shown.size) { state.rows.indexOfFirst { it.key == state.selectedFrame } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), label = { Text("Filter: bytes, a name, type:B, reader, card, late, crc") }, singleLine = true)
+            OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), label = { Text("Filter: bytes, a name, type:B, reader, card, late, rate, crc") }, singleLine = true)
             if (state.sniffing) CheckRow("Follow", state.follow) { state.follow = it }
         }
         if (shown.isEmpty()) {
@@ -107,6 +107,7 @@ private fun matches(r: LiveRow.FrameRow, word: String): Boolean {
         word == "READER" -> !f.response
         word == "CARD" -> f.response
         word == "LATE" -> r.late
+        word == "RATE" -> r.modulation.change != null
         word == "CRC" -> f.crc == CrcState.BAD
         else -> word in r.text.title.uppercase() || word in f.name.uppercase() || word in f.data.hex("")
     }
@@ -134,6 +135,7 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
             SelectionContainer { BytesText(f.data, row.segments) }
             BytesLegend(f.data, row.segments)
             Text(row.modulation.long, fontSize = 13.sp)
+            row.modulation.longChange?.let { Text(it, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
             for (l in row.text.details) Text(l, fontSize = 13.sp)
         } else {
             BytesText(f.data, row.segments, maxLines = 2)

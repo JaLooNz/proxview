@@ -422,7 +422,7 @@ class AppTest {
     fun guideLinux() = guide("linux", 1000, 760, System(false, null, DeviceRef(LinkKind.USB, "ttyACM0", "Proxmark", "ttyACM0"), listOf(lan, Way(Texts.SAVE, Texts.SAVE_HINT)), "/home/you/ProxView"))
 
     @Test
-    fun allTypes() = runDesktopComposeUiTest(width = 420, height = 1500) {
+    fun allTypes() = runDesktopComposeUiTest(width = 420, height = 900) {
         val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
         state.importFile("session.trace", sample("session.trace"))
         setContent { App(state) }
@@ -438,6 +438,14 @@ class AppTest {
         state.tab = Tab.TIMELINE
         state.span = TimeSpan.around(state.model.start, state.model.end)
         picture("types-timeline")
+        // where the bit rate changes
+        val row = frames.first { it.modulation.change != null }
+        state.goToFrame(row.key)
+        waitForIdle()
+        onNodeWithText(row.modulation.longChange!!).assertExists()
+        picture("rate-frames")
+        state.showInTimeline(row.frame.start, frames[frames.indexOf(row) + 1].frame.end)
+        picture("rate-timeline")
     }
 
     /** Every tab, and what a tap does in it, for docs/guide. */

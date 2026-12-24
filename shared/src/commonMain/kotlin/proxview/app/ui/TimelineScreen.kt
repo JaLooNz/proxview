@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 import proxview.app.AppState
 import proxview.core.live.Bar
 import proxview.core.live.TimeSpan
+import proxview.core.live.CaptureModel
 import proxview.core.live.Timeline
 import proxview.core.timing.Standard
 
@@ -127,7 +128,7 @@ fun TimelineScreen(state: AppState) {
         Chart(state, span, ALL, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f).testTag("chart"))
         Overview(state, span, ::show, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(30.dp).testTag("overview"))
         Text(
-            "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. Its upper edge has the colour of its type. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
+            "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. Its upper edge has the colour of its type, a line shows where the bit rate changes. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
             Modifier.padding(12.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -327,6 +328,7 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                 drawRect(scheme.onBackground, Offset(left - room, top + laneHeight * BAR_TOP - room), Size(right - left + 2 * room, laneHeight * BAR_HEIGHT + 2 * room), style = Stroke(2.dp.toPx()))
             }
             label(measurer, lane.label, small, 4.dp.toPx(), top + 1.dp.toPx(), size.width)
+            if (!lane.apdu) rates(model.rateChanges, lane.response, span, top, laneHeight, x, marks, measurer)
         }
         if (fine) fineMark(measurer, scheme.primary, scheme.onPrimary)
     }
@@ -470,6 +472,27 @@ private fun DrawScope.times(bars: List<Bar>, selected: Int?, span: TimeSpan, top
         before?.let { piece(it.end, b.start, marks.warning, strong, gap = true) }
         piece(b.start, b.end, if (b.response) marks.card else marks.reader, strong, gap = false)
         before = b
+    }
+}
+
+/** A line where a side goes on at another bit rate, with both rates if there is room. */
+private fun DrawScope.rates(changes: List<CaptureModel.RateChange>, response: Boolean, span: TimeSpan, top: Float, height: Float, x: (Double) -> Float, marks: Marks, measurer: TextMeasurer) {
+    var free = 0f
+    for (c in changes) {
+        val m = c.modulation
+        if (m.response != response || c.at < span.from || c.at > span.to) continue
+        val color = marks.types.getValue(m.type)
+        val at = x(c.at.toDouble())
+        drawLine(color, Offset(at, top), Offset(at, top + height), 2.dp.toPx())
+        val layout = measurer.measure(m.shortChange.orEmpty(), TextStyle(fontSize = 10.sp, color = marks.ground), softWrap = false, maxLines = 1)
+        val room = 3.dp.toPx()
+        val wide = layout.size.width + 2 * room
+        // to the left of the line at the right end of the screen
+        val left = if (at + wide > size.width) at - wide else at
+        if (left < free) continue
+        drawRect(color, Offset(left, top), Size(wide, layout.size.height.toFloat()))
+        drawText(layout, topLeft = Offset(left + room, top))
+        free = left + wide
     }
 }
 

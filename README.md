@@ -19,7 +19,7 @@ It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, 
 |---|---|---|
 | ![Frames](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-frame.png) | ![APDUs with their timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-command.png) | ![Timeline with limits, elapsed and gap times](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-timeline-near.png) |
 
-- **Type and modulation**: every frame is marked A, B or FeliCa ("type C"), with ASK 100% or 10%, OOK, BPSK, the coding and the bit rate. They follow from the type and the agreed bit rate, they are not measured.
+- **Type and modulation**: every frame is marked A, B or FeliCa ("type C"), with ASK 100% or 10%, OOK, BPSK, the coding and the bit rate. They follow from the type and the agreed bit rate, they are not measured. Changes of the bit rate stand out in the list and on the timeline.
 - **Bytes**: framing in grey, payload on a light ground, in APDUs a colour each for CLA, INS, P1, P2, Lc, data, Le and the status word.
 - **Times**: how long each frame and APDU took and the gap before it, in the lists and between the lanes of the timeline.
 - **Frames**: type, name with the command in a block, what is in ATQA, SAK, ATS, ATQB and others, CRC, parity, times. Polling without an answer is counted in one line. Filter by bytes, name, type or side.

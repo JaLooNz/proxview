@@ -60,6 +60,11 @@ class CaptureModel(
     val frameBars = ArrayList<Bar>()
     val apduBars = ArrayList<Bar>()
 
+    /** Where one side goes on at another bit rate */
+    class RateChange(val at: Long, val modulation: Modulation)
+
+    val rateChanges = ArrayList<RateChange>()
+
     private val parser = TraceParser()
     private val decoder = FrameDecoder()
     private val assembler = ApduAssembler()
@@ -113,7 +118,10 @@ class CaptureModel(
 
         val ready = Ready(f, limits, FrameSegments.of(f, assembler.place), reader.read(f, assembler.place, apdu, apduText), modulations.next(f), lastEnd?.let { f.start - it })
         lastEnd = f.end
-        if (f.isPoll(held != null || polls != null)) {
+        val change = ready.modulation.change != null
+        if (change) rateChanges += RateChange(f.start, ready.modulation)
+        // one with another bit rate is listed, not only counted
+        if (!change && f.isPoll(held != null || polls != null)) {
             countHeld()
             held = ready
             return
@@ -163,6 +171,7 @@ class CaptureModel(
         val old = apdus.indexOfFirst { it.apdu.start >= first }
         if (old > 0) apdus.subList(0, old).clear()
         frameBars.subList(0, frameBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
+        rateChanges.removeAll { it.at < first }
         apduBars.subList(0, apduBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
     }
 }

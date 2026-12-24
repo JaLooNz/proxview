@@ -6,6 +6,7 @@ import proxview.core.timing.TimingRules
 import proxview.core.trace.Frame
 import proxview.core.trace.FrameDecoder
 import proxview.core.trace.FrameReader
+import proxview.core.trace.ModulationRules
 import proxview.core.trace.TraceParser
 import proxview.core.trace.hex
 
@@ -62,6 +63,7 @@ object Export {
         val decoder = ApduDecoder()
         val timing = TimingRules()
         val reader = FrameReader()
+        val modulations = ModulationRules()
         for (f in frames(trace)) {
             val a = assembler.add(f)
             val t = a?.let(decoder::decode)
@@ -71,6 +73,7 @@ object Export {
             append(f.data.hex())
             if (r.title.isNotEmpty()) append("   ").append(r.title)
             append('\n')
+            modulations.next(f).longChange?.let { append(" ".repeat(35)).append(it).append('\n') }
             if (f.name != "I-block") for (l in r.details) append(" ".repeat(35)).append(l).append('\n')
             for (w in timing.next(f)) if (!w.met) append(" ".repeat(35)).append("! ").append(w.text()).append('\n')
             if (a != null && t != null) {

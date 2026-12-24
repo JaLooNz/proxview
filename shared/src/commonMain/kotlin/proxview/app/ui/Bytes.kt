@@ -89,7 +89,7 @@ fun Times(elapsed: Long, gap: Long?, response: Boolean, modulation: Modulation? 
     Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (gap != null) TimeMark("gap", gap, marks.warning)
         TimeMark("elapsed", elapsed, side)
-        if (modulation != null) Mark(modulation.short, marks.types.getValue(modulation.type))
+        if (modulation != null) Mark(modulation.short, marks.types.getValue(modulation.type), strong = modulation.change != null)
     }
 }
 
@@ -97,11 +97,12 @@ fun Times(elapsed: Long, gap: Long?, response: Boolean, modulation: Modulation? 
 private fun TimeMark(label: String, periods: Long, color: Color) = Mark("$label ${Timeline.length(periods.toDouble())}", color)
 
 @Composable
-private fun Mark(text: String, color: Color) {
+private fun Mark(text: String, color: Color, strong: Boolean = false) {
     Text(
         text,
-        Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 5.dp, vertical = 1.dp),
+        Modifier.clip(RoundedCornerShape(4.dp)).background(if (strong) color else color.copy(alpha = 0.14f)).padding(horizontal = 5.dp, vertical = 1.dp),
         fontSize = 11.sp,
-        color = color,
+        color = if (strong) LocalMarks.current.ground else color,
+        fontWeight = if (strong) FontWeight.Bold else null,
     )
 }
