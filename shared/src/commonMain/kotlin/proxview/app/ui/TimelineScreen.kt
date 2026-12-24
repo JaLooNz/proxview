@@ -482,10 +482,9 @@ private fun DrawScope.times(bars: List<Bar>, selected: Int?, span: TimeSpan, top
     }
 }
 
-/** How strong the field is, as steps. Nothing where it is off, with the time if there is room. */
+/** Where the field is on, and how long it was on or off if there is room. */
 private fun DrawScope.field(changes: List<FieldChange>, end: Long, span: TimeSpan, top: Float, height: Float, x: (Double) -> Float, color: Color, small: TextStyle, measurer: TextMeasurer) {
     label(measurer, Lane.FIELD.label, small, 4.dp.toPx(), top + 1.dp.toPx(), size.width)
-    val most = changes.maxOf { it.millivolts }.coerceAtLeast(1000)
     val floor = top + height - 2.dp.toPx()
     val room = height * 0.6f
     var last = Float.NEGATIVE_INFINITY
@@ -500,11 +499,10 @@ private fun DrawScope.field(changes: List<FieldChange>, end: Long, span: TimeSpa
         // many on one pixel: the first of them stands for all
         if (right - last < 0.5f) continue
         last = right
-        val text = if (c.on) c.volts else "off ${Timeline.length((to - c.at).toDouble())}"
+        val text = "${if (c.on) "on" else "off"} ${Timeline.length((to - c.at).toDouble())}"
         if (c.on) {
-            val h = room * c.millivolts / most
-            drawRect(color.copy(alpha = 0.25f), Offset(left, floor - h), Size(right - left, h))
-            drawLine(color, Offset(left, floor - h), Offset(right, floor - h), 2.dp.toPx())
+            drawRect(color.copy(alpha = 0.25f), Offset(left, floor - room), Size(right - left, room))
+            drawLine(color, Offset(left, floor - room), Offset(right, floor - room), 2.dp.toPx())
         } else {
             drawLine(color, Offset(left, floor), Offset(right, floor), 1.dp.toPx())
         }

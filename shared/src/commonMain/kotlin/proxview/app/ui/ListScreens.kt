@@ -94,7 +94,7 @@ fun FramesScreen(state: AppState) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            (if (row.change.on) "\u25B2 RF field on, ${row.change.volts}" else "\u25BC RF field off") + (row.after?.let { ", was ${if (row.change.on) "off" else "on"} for ${Timeline.length(it.toDouble())}" } ?: ""),
+                            (if (row.change.on) "\u25B2 RF field on" else "\u25BC RF field off") + (row.after?.let { ", was ${if (row.change.on) "off" else "on"} for ${Timeline.length(it.toDouble())}" } ?: ""),
                             Modifier.weight(1f), color = LocalMarks.current.field, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         )
                         Text("${ms(Frame.tenths(row.change.at) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)

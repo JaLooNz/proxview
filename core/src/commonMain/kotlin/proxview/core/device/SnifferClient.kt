@@ -25,7 +25,7 @@ interface CaptureListener {
 
     fun signal(state: SignalState)
 
-    /** The field of the reader came, went or changed its strength. After the records from before. Needs a firmware that watches it */
+    /** The field of the reader came or went. After the records from before. Needs a firmware that watches it */
     fun field(changes: List<FieldChange>) {}
 
     /** Frames the device had no room for, packets that did not arrive, since the last time */

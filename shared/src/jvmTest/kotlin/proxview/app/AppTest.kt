@@ -429,11 +429,11 @@ class AppTest {
         val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
         val trace = ApduSample.trace()
         val end = CaptureModel().also { it.add(trace) }.end
-        val field = listOf(FieldChange(0, true, 4200), FieldChange(60_000, true, 5600), FieldChange(end + 10_000, false, 60), FieldChange(end + 80_000, true, 5500))
+        val field = listOf(FieldChange(0, true), FieldChange(end + 10_000, false), FieldChange(end + 80_000, true))
         state.importFile("field.pvsession", Session(trace, field = field).write())
         setContent { App(state) }
         waitForIdle()
-        onNodeWithText("RF field on, 4.2 V", substring = true).assertExists()
+        onNodeWithText("RF field on", substring = true).assertExists()
         picture("field-frames")
         state.span = TimeSpan.around(state.model.start, state.model.end)
         state.tab = Tab.TIMELINE
