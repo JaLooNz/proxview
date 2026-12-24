@@ -12,6 +12,7 @@ import proxview.core.live.TimeSpan
 import proxview.core.live.Timeline
 import proxview.core.timing.Standard
 import proxview.core.trace.Crc
+import proxview.core.trace.hex
 import proxview.core.trace.unhex
 
 /** Writes trace records with the times a real session has. */
@@ -78,6 +79,10 @@ class ModelTest {
         assertTrue("411111******1111" in text(false), text(false))
         assertTrue("4111111111111111" !in text(false).replace(" ", ""))
         assertTrue("4111111111111111" in text(true))
+        // in the bytes as well, and exactly there
+        val a = CaptureModel().also { it.add(session().out) }.apdus.last()
+        val range = a.text.hidden.single()
+        assertEquals("4111111111111111", a.apdu.data.hex("", range.first, range.last + 1))
     }
 
     @Test

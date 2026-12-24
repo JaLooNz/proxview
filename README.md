@@ -15,15 +15,17 @@ It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, 
 | Android 8 or later | yes, with an OTG cable | yes | yes | AirDrop on phones with a Quick Share that supports it, other apps, QR code |
 | iOS 15 or later | not possible, iOS gives apps no USB serial devices | yes | yes | AirDrop, share sheet |
 
-| Live frames | Timeline with limits | Share by QR code |
+| Frames | APDUs with their timeline | Timeline with limits, elapsed and gap times |
 |---|---|---|
-| ![Frames](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/2-capture.png) | ![Timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/5-timeline-limits.png) | ![QR code](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/7-share.png) |
+| ![Frames](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/tap-frame.png) | ![APDUs with their timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/tap-apdu-command.png) | ![Timeline with limits, elapsed and gap times](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/tab-timeline.png) |
 
+- **Bytes**: framing in grey, payload on a light ground, in APDUs a colour each for CLA, INS, P1, P2, Lc, data, Le and the status word.
+- **Times**: how long each frame and APDU took and the gap before it, in the lists and between the lanes of the timeline.
 - **Frames**: type, name, CRC, parity, times. Polling without an answer is counted in one line. Filter by bytes, name, type or side.
 - **APDUs**: out of the blocks, chained ones put together, with TLV objects and status words. Card numbers are masked unless you ask for them.
   A small timeline above the list goes to the APDU that you tap, and the list to the bar that you tap.
 - **Timeline**: a bar for each frame and each APDU, reader above, card below. Boxes show when the next frame was allowed to start. Tap
-  a bar to go to it. Drag to move, zoom with two fingers or the wheel, drag
+  a bar to go to it. Drag to move, hold first to move at a tenth of the speed, zoom with two fingers or the wheel, drag
   the strip below to go anywhere in the capture.
 - **Files**: each capture is written to a `.trace` file as it comes. The desktop client reads it with `trace load`. Export as frame
   list (CSV), text or a JSON object a line.
@@ -45,6 +47,7 @@ or build it with Xcode. On Linux your user has to be in the group `dialout` for 
 **Bluetooth:** search in the app. *Add device* in the settings of Windows, Android or iOS fails, the module takes no pairing by default. If you
 switched pairing on with `pm5 bwm ble pairing --on`, the system asks for the passkey.
 
+- [Screenshots of every tab](docs/SCREENSHOTS.md)
 - [How it is put together, and what comes next](docs/ARCHITECTURE.md)
 - [Building it](docs/BUILDING.md)
 

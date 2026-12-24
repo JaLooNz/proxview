@@ -1,0 +1,88 @@
+package proxview.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import proxview.core.live.Timeline
+import proxview.core.trace.ByteRole
+import proxview.core.trace.Segment
+import proxview.core.trace.hex
+
+/** Bytes on the ground of their role, those of the framing in grey without one. */
+@Composable
+fun BytesText(data: ByteArray, segments: List<Segment>, hidden: List<IntRange> = emptyList(), maxLines: Int = Int.MAX_VALUE) {
+    val roles = LocalRoles.current
+    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val normal = MaterialTheme.colorScheme.onSurface
+    val text = remember(data, segments, hidden, roles, grey) {
+        buildAnnotatedString {
+            for (s in segments) {
+                val framing = s.role == ByteRole.FRAMING
+                withStyle(SpanStyle(color = if (framing) grey else normal, background = roles[s.role] ?: Color.Unspecified)) { append(hex(data, s.from, s.to, hidden)) }
+                if (s.to < data.size) append(' ')
+            }
+        }
+    }
+    Text(text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, maxLines = maxLines, overflow = TextOverflow.Ellipsis)
+}
+
+private fun hex(data: ByteArray, from: Int, to: Int, hidden: List<IntRange>): String {
+    if (hidden.isEmpty()) return data.hex(" ", from, to)
+    return (from until to).joinToString(" ") { i -> if (hidden.any { i in it }) "\u2022\u2022" else data.hex("", i, i + 1) }
+}
+
+/** The parts by name: CLA 00, INS A4. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun BytesLegend(data: ByteArray, segments: List<Segment>, hidden: List<IntRange> = emptyList()) {
+    val roles = LocalRoles.current
+    FlowRow(Modifier.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        for (s in segments) {
+            Row(Modifier.clip(RoundedCornerShape(4.dp)).background(roles[s.role] ?: Color.Transparent).padding(horizontal = 5.dp, vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(s.label, fontSize = 11.sp, color = if (s.role == ByteRole.FRAMING) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+                val n = s.to - s.from
+                Text(if (n <= 4) hex(data, s.from, s.to, hidden) else "$n bytes", fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+            }
+        }
+    }
+}
+
+/** How long it took, and how long nothing was sent before it. */
+@Composable
+fun Times(elapsed: Long, gap: Long?, response: Boolean) {
+    val marks = LocalMarks.current
+    val side = if (response) marks.card else marks.reader
+    Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (gap != null) TimeMark("gap", gap, marks.warning)
+        TimeMark("elapsed", elapsed, side)
+    }
+}
+
+@Composable
+private fun TimeMark(label: String, periods: Long, color: Color) {
+    Text(
+        "$label ${Timeline.length(periods.toDouble())}",
+        Modifier.clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 5.dp, vertical = 1.dp),
+        fontSize = 11.sp,
+        color = color,
+    )
+}

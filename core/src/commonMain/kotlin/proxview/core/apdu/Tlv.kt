@@ -2,14 +2,15 @@ package proxview.core.apdu
 
 import proxview.core.trace.u8
 
-/** BER-TLV of ISO/IEC 7816-4. */
-class Tlv(val tag: Int, val value: ByteArray, val children: List<Tlv>) {
+// BER-TLV of ISO/IEC 7816-4.
+/** `offset`: of the value in the data that was read */
+class Tlv(val tag: Int, val value: ByteArray, val children: List<Tlv>, val offset: Int) {
     val name get() = TagNames.of(tag)
     val tagHex get() = tag.toString(16).uppercase().let { if (it.length % 2 == 1) "0$it" else it }
 
     companion object {
         /** Null if `d` is not TLV from the first to the last byte. */
-        fun parse(d: ByteArray, depth: Int = 0): List<Tlv>? {
+        fun parse(d: ByteArray, depth: Int = 0, base: Int = 0): List<Tlv>? {
             if (d.isEmpty() || depth > 8) return null
             val out = ArrayList<Tlv>()
             var p = 0
@@ -38,8 +39,8 @@ class Tlv(val tag: Int, val value: ByteArray, val children: List<Tlv>) {
                 if (p + len > d.size) return null
                 val v = d.copyOfRange(p, p + len)
                 p += len
-                val children = if (constructed) parse(v, depth + 1) ?: (if (v.isEmpty()) emptyList() else return null) else emptyList()
-                out += Tlv(tag, v, children)
+                val children = if (constructed) parse(v, depth + 1, base + p - len) ?: (if (v.isEmpty()) emptyList() else return null) else emptyList()
+                out += Tlv(tag, v, children, base + p - len)
             }
             return out.takeIf { it.isNotEmpty() }
         }

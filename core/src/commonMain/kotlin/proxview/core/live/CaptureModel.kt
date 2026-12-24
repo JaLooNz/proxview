@@ -6,9 +6,12 @@ import proxview.core.apdu.ApduDecoder
 import proxview.core.apdu.ApduText
 import proxview.core.timing.TimingRules
 import proxview.core.timing.TimingWindow
+import proxview.core.trace.ApduSegments
 import proxview.core.trace.CrcState
 import proxview.core.trace.Frame
 import proxview.core.trace.FrameDecoder
+import proxview.core.trace.FrameSegments
+import proxview.core.trace.Segment
 import proxview.core.trace.TraceParser
 import proxview.core.trace.isPoll
 
@@ -16,7 +19,14 @@ import proxview.core.trace.isPoll
 sealed interface Row {
     val key: Int
 
-    class FrameRow(override val key: Int, val frame: Frame, val limits: List<TimingWindow>) : Row {
+    class FrameRow(
+        override val key: Int,
+        val frame: Frame,
+        val limits: List<TimingWindow>,
+        val segments: List<Segment>,
+        /** Carrier periods since the end of the frame before, null for the first one */
+        val gap: Long?,
+    ) : Row {
         val late get() = limits.any { !it.met }
     }
 
@@ -26,7 +36,8 @@ sealed interface Row {
     class NoteRow(override val key: Int, val text: String, val warning: Boolean) : Row
 }
 
-class ApduRow(val key: Int, val apdu: Apdu, val text: ApduText)
+/** `gap`: carrier periods since the end of the APDU before */
+class ApduRow(val key: Int, val apdu: Apdu, val text: ApduText, val segments: List<Segment>, val gap: Long?)
 
 /**
  * All that is known of a capture, live or from a file: frames, APDUs, timing. The lists can be observable ones of the
@@ -48,7 +59,12 @@ class CaptureModel(
     private val text = ApduDecoder(showCardNumbers)
     private val timing = TimingRules()
     private var nextKey = 0
-    private var held: Pair<Frame, List<TimingWindow>>? = null
+
+    private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val gap: Long?)
+
+    private var held: Ready? = null
+    private var lastEnd: Long? = null
+    private var lastApduEnd: Long? = null
     private var polls: Row.PollRow? = null
     private var pollsAt = -1
 
@@ -78,31 +94,35 @@ class CaptureModel(
         val limits = timing.next(f)
         if (limits.any { !it.met }) limitsBroken++
         assembler.add(f)?.let { a ->
-            val row = ApduRow(nextKey++, a, text.decode(a))
+            val row = ApduRow(nextKey++, a, text.decode(a), ApduSegments.of(a.data, a.response, true), lastApduEnd?.let { a.start - it })
+            lastApduEnd = a.end
             apdus += row
             apduBars += Timeline.apduBar(row)
         }
 
+        val ready = Ready(f, limits, FrameSegments.of(f, assembler.place), lastEnd?.let { f.start - it })
+        lastEnd = f.end
         if (f.isPoll(held != null || polls != null)) {
             countHeld()
-            held = f to limits
+            held = ready
             return
         }
         if (!f.response) countHeld()
         polls = null
-        held?.let { (p, l) -> put(p, l) }
+        held?.let(::put)
         held = null
-        put(f, limits)
+        put(ready)
     }
 
-    private fun put(f: Frame, limits: List<TimingWindow>) {
-        val row = Row.FrameRow(nextKey++, f, limits)
+    private fun put(r: Ready) {
+        val row = Row.FrameRow(nextKey++, r.frame, r.limits, r.segments, r.gap)
         rows += row
         frameBars += Timeline.frameBar(row)
     }
 
     private fun countHeld() {
-        val (f, limits) = held ?: return
+        val f = held?.frame ?: return
+        val limits = held?.limits.orEmpty()
         held = null
         val p = polls
         if (p == null || pollsAt >= rows.size || rows[pollsAt] !== p) {

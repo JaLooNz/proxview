@@ -3,8 +3,11 @@ package proxview.core.apdu
 import proxview.core.trace.hex
 import proxview.core.trace.u8
 
-/** What an APDU says: one line for lists, and lines with details. */
-class ApduText(val title: String, val details: List<String>, val error: Boolean = false)
+/**
+ * What an APDU says: one line for lists, and lines with details. `hidden`: bytes with a card number or a name that are
+ * not to be shown.
+ */
+class ApduText(val title: String, val details: List<String>, val error: Boolean = false, val hidden: List<IntRange> = emptyList())
 
 /**
  * ISO/IEC 7816-4 commands, status words and the TLV objects in them. A response is read with its command, so give it
@@ -12,8 +15,13 @@ class ApduText(val title: String, val details: List<String>, val error: Boolean 
  */
 class ApduDecoder(var showCardNumbers: Boolean = false) {
     private var command: ByteArray? = null
+    private val hidden = ArrayList<IntRange>()
 
-    fun decode(a: Apdu): ApduText = if (a.response) response(a.data) else command(a.data)
+    fun decode(a: Apdu): ApduText {
+        hidden.clear()
+        val t = if (a.response) response(a.data) else command(a.data)
+        return if (hidden.isEmpty()) t else ApduText(t.title, t.details, t.error, hidden.toList())
+    }
 
     private fun command(d: ByteArray): ApduText {
         command = d
@@ -33,7 +41,7 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
         }
         if (body.isNotEmpty()) {
             details += "Data, ${body.size} bytes: ${body.hex()}"
-            if (ins != 0xA4) tree(body, details)
+            if (ins != 0xA4) tree(body, details, if (d.u8(4) == 0) 7 else 5)
         }
         return ApduText(title, details)
     }
@@ -63,8 +71,8 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
         return ApduText("${d.hex("", d.size - 2)} $text$size", details, !ok)
     }
 
-    private fun tree(d: ByteArray, out: MutableList<String>): Boolean {
-        val objects = Tlv.parse(d) ?: return false
+    private fun tree(d: ByteArray, out: MutableList<String>, base: Int = 0): Boolean {
+        val objects = Tlv.parse(d, 0, base) ?: return false
         // random bytes are TLV now and then
         if (objects.none { it.name.isNotEmpty() }) return false
         fun add(list: List<Tlv>, indent: String) {
@@ -75,6 +83,7 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
                     add(t.children, "$indent  ")
                 } else {
                     out += "$indent$label: ${value(t)}"
+                    if (!showCardNumbers && t.tag in PRIVATE && t.value.isNotEmpty()) hidden += t.offset until t.offset + t.value.size
                 }
             }
         }
@@ -131,6 +140,9 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
             for (x in a) s = s.replaceFirst("%s", x)
             return s
         }
+
+        /** Card number, the tracks, the name */
+        val PRIVATE = setOf(0x5A, 0x57, 0x56, 0x9F6B, 0x5F20)
 
         val NAMES = mapOf(
             0x04 to "DEACTIVATE FILE", 0x0E to "ERASE BINARY", 0x20 to "VERIFY", 0x21 to "VERIFY",

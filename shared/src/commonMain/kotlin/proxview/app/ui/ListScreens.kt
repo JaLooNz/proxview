@@ -128,11 +128,12 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
             if (row.late) Text("Time", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text("${ms(f.startUs)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
-        val bytes = f.data.hex()
+        Times(f.end - f.start, row.gap, f.response)
         if (open) {
-            SelectionContainer { Text(bytes, fontFamily = mono, fontSize = 13.sp) }
+            SelectionContainer { BytesText(f.data, row.segments) }
+            BytesLegend(f.data, row.segments)
         } else {
-            Text(bytes, fontFamily = mono, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            BytesText(f.data, row.segments, maxLines = 2)
         }
         if (open) {
             Text("${f.data.size} bytes, ${ms(f.endUs - f.startUs)} ms, CRC ${f.crc.name.lowercase()}", fontSize = 12.sp)
@@ -179,10 +180,14 @@ private fun ApduItem(state: AppState, row: ApduRow) {
             Text(row.text.title, Modifier.weight(1f), color = if (row.text.error) marks.bad else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
             Text("${ms(Frame.tenths(a.start) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
+        Times(a.end - a.start, row.gap, a.response)
         if (open) {
+            SelectionContainer { BytesText(a.data, row.segments, row.text.hidden) }
+            BytesLegend(a.data, row.segments, row.text.hidden)
             SelectionContainer {
                 Column {
-                    for (d in row.text.details) Text(d, fontFamily = mono, fontSize = 12.sp)
+                    // the bytes stand above already
+                    for (d in row.text.details) if (!d.startsWith("CLA ") && !d.startsWith("Data, ")) Text(d, fontFamily = mono, fontSize = 12.sp)
                 }
             }
             Row {

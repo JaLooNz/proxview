@@ -9,7 +9,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,11 +38,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -65,16 +69,28 @@ import proxview.core.timing.Standard
 private enum class Lane(val label: String, val apdu: Boolean, val response: Boolean) {
     READER_APDU("Reader APDU", true, false),
     READER("Reader", false, false),
+    TIMES("Elapsed and gap", false, false),
     CARD("Card", false, true),
     CARD_APDU("Card APDU", true, true),
 }
 
 private val ALL = Lane.entries
-private val APDUS = ALL.filter { it.apdu }
+private val APDUS = listOf(Lane.READER_APDU, Lane.TIMES, Lane.CARD_APDU)
+
+/** Top and height of each lane, the one with the times is lower. */
+private fun places(lanes: List<Lane>, top: Float, height: Float): List<Pair<Float, Float>> {
+    fun part(l: Lane) = if (l == Lane.TIMES) 0.55f else 1f
+    val one = (height - top) / lanes.sumOf { part(it).toDouble() }.toFloat()
+    var y = top
+    return lanes.map { l -> (y to part(l) * one).also { y += it.second } }
+}
 
 /** Parts of the height of a lane. */
 private const val BAR_TOP = 0.32f
 private const val BAR_HEIGHT = 0.42f
+
+/** How fast a held timeline moves. */
+private const val FINE = 0.1
 private const val LIVE_WINDOW = 2_000_000 * TimeSpan.PERIODS_PER_US
 
 @Composable
@@ -107,7 +123,7 @@ fun TimelineScreen(state: AppState) {
         Chart(state, span, ALL, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f).testTag("chart"))
         Overview(state, span, ::show, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(30.dp).testTag("overview"))
         Text(
-            "Drag to move, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
+            "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
             Modifier.padding(12.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -140,7 +156,7 @@ private fun move(state: AppState, s: TimeSpan) {
 @Composable
 fun ApduTimeline(state: AppState) {
     state.version
-    Chart(state, shownSpan(state), APDUS, iso = false, emv = false, { move(state, it) }, Modifier.fillMaxWidth().height(128.dp).testTag("apdu-timeline"))
+    Chart(state, shownSpan(state), APDUS, iso = false, emv = false, { move(state, it) }, Modifier.fillMaxWidth().height(150.dp).testTag("apdu-timeline"))
     HorizontalDivider()
 }
 
@@ -165,6 +181,8 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
     val model = state.model
     val scope = rememberCoroutineScope()
     var fling by remember { mutableStateOf<Job?>(null) }
+    var fine by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
 
     Canvas(
         modifier.pointerInput(model) {
@@ -179,8 +197,20 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                 var fingers = 1
                 var lastMove = down.uptimeMillis
                 var end = lastMove
+                var held = false
                 while (true) {
-                    val event = awaitPointerEvent()
+                    val event = if (moving) awaitPointerEvent() else eventBefore(down, end)
+                    if (event == null) {
+                        // held still: from here on it moves slowly, and lifting the finger is no tap
+                        held = true
+                        moving = true
+                        fine = true
+                        state.span = now
+                        state.follow = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        way = Offset.Zero
+                        continue
+                    }
                     end = event.changes.firstOrNull()?.uptimeMillis ?: end
                     val pressed = event.changes.filter { it.pressed }
                     if (pressed.isEmpty()) break
@@ -200,16 +230,17 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                     val zoom = event.calculateZoom()
                     val centre = event.calculateCentroid(useCurrent = false)
                     val z = if (zoom != 1f && zoom > 0f && centre.isSpecified) s.zoom(1.0 / zoom, s.from + centre.x * perPixel) else s
-                    showNow(z.move(-pan.x * (z.length / size.width)))
+                    showNow(z.move(-pan.x * (if (held && pressed.size == 1) FINE else 1.0) * z.length / size.width))
                     if (pressed.size == 1 && pressed[0].positionChanged()) {
                         lastMove = pressed[0].uptimeMillis
                         velocity.addPosition(lastMove, pressed[0].position)
                     }
                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                 }
+                fine = false
                 if (!moving) {
                     tap(down.position, size.width.toFloat(), size.height.toFloat(), density, lanes, state, current())
-                } else if (fingers == 1 && end - lastMove < 50) {
+                } else if (fingers == 1 && !held && end - lastMove < 50) {
                     // a finger that stood still before it went up is no flick
                     val speed = velocity.calculateVelocity().x
                     if (abs(speed) > 100f) fling = scope.launch {
@@ -245,7 +276,7 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
         },
     ) {
         val axis = 28.dp.toPx()
-        val laneHeight = (size.height - axis) / lanes.size
+        val places = places(lanes, axis, size.height)
         val x = { t: Double -> ((t - span.from) / span.length * size.width).toFloat() }
         val small = TextStyle(fontSize = 11.sp, color = scheme.onSurfaceVariant)
 
@@ -255,7 +286,13 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
         }
         val least = 2.dp.toPx()
         lanes.forEachIndexed { i, lane ->
-            val top = axis + i * laneHeight
+            val (top, laneHeight) = places[i]
+            drawLine(scheme.outlineVariant, Offset(0f, top), Offset(size.width, top))
+            if (lane == Lane.TIMES) {
+                val apdu = lanes.none { it == Lane.READER }
+                times(if (apdu) model.apduBars else model.frameBars, if (apdu) state.selectedApdu else state.selectedFrame, span, top, laneHeight, x, marks, scheme.onSurfaceVariant, measurer)
+                return@forEachIndexed
+            }
             val all = if (lane.apdu) model.apduBars else model.frameBars
             val bars = Timeline.visible(all, span, size.width.toInt()).filter { it.response == lane.response }
             // the allowed times lie behind the bars
@@ -283,16 +320,30 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                 val room = 3.dp.toPx()
                 drawRect(scheme.onBackground, Offset(left - room, top + laneHeight * BAR_TOP - room), Size(right - left + 2 * room, laneHeight * BAR_HEIGHT + 2 * room), style = Stroke(2.dp.toPx()))
             }
-            drawLine(scheme.outlineVariant, Offset(0f, top), Offset(size.width, top))
             label(measurer, lane.label, small, 4.dp.toPx(), top + 1.dp.toPx(), size.width)
         }
+        if (fine) fineMark(measurer, scheme.primary, scheme.onPrimary)
     }
+}
+
+/** The next event, or null if the pointer was held long enough where it went down. */
+private suspend fun AwaitPointerEventScope.eventBefore(down: PointerInputChange, last: Long): PointerEvent? {
+    val left = viewConfiguration.longPressTimeoutMillis - (last - down.uptimeMillis)
+    return if (left <= 0) null else withTimeoutOrNull(left) { awaitPointerEvent() }
+}
+
+private fun DrawScope.fineMark(measurer: TextMeasurer, back: Color, text: Color) {
+    val layout = measurer.measure("Fine, 1/10", TextStyle(fontSize = 11.sp, color = text))
+    val room = 5.dp.toPx()
+    val at = Offset((size.width - layout.size.width) / 2 - room, 0f)
+    drawRect(back, at, Size(layout.size.width + 2 * room, layout.size.height + room))
+    drawText(layout, topLeft = at + Offset(room, room / 2))
 }
 
 private fun tap(p: Offset, width: Float, height: Float, density: Float, lanes: List<Lane>, state: AppState, s: TimeSpan) {
     val axis = 28 * density
-    if (p.y < axis) return
-    val lane = lanes.getOrNull(((p.y - axis) / ((height - axis) / lanes.size)).toInt()) ?: return
+    val lane = lanes.getOrNull(places(lanes, axis, height).indexOfFirst { (top, h) -> p.y >= top && p.y < top + h }) ?: return
+    if (lane == Lane.TIMES) return
     val perPixel = s.length / width
     val bars = if (lane.apdu) state.model.apduBars else state.model.frameBars
     val hit = Timeline.hit(bars, s.from + p.x * perPixel, lane.response, 16.0 * density * perPixel) ?: return
@@ -309,6 +360,9 @@ private fun Overview(state: AppState, span: TimeSpan, show: (TimeSpan) -> Unit, 
     val wholeNow by rememberUpdatedState(whole)
     val now by rememberUpdatedState(span)
     val showNow by rememberUpdatedState(show)
+    val measurer = rememberTextMeasurer()
+    var fine by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     Canvas(
         modifier.pointerInput(model) {
             awaitEachGesture {
@@ -320,10 +374,33 @@ private fun Overview(state: AppState, span: TimeSpan, show: (TimeSpan) -> Unit, 
                 val grip = (at(down.position.x) - now.from).takeIf { it in 0.0..length } ?: (length / 2)
                 fun go(x: Float) = showNow(TimeSpan(at(x) - grip, at(x) - grip + length))
                 go(down.position.x)
-                drag(down.id) {
-                    go(it.position.x)
-                    it.consume()
+                var end = down.uptimeMillis
+                var x = down.position.x
+                var moving = false
+                while (true) {
+                    val event = if (moving) awaitPointerEvent() else eventBefore(down, end)
+                    if (event == null) {
+                        moving = true
+                        fine = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        continue
+                    }
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    end = change.uptimeMillis
+                    if (!change.pressed) break
+                    if (!moving && abs(change.position.x - down.position.x) < viewConfiguration.touchSlop) continue
+                    moving = true
+                    if (fine) {
+                        // over a long capture a tenth is still too much, never more than the chart itself would move
+                        val s = state.span ?: now
+                        showNow(s.move((change.position.x - x) / size.width * minOf(wholeNow.length * FINE, s.length)))
+                    } else {
+                        go(change.position.x)
+                    }
+                    x = change.position.x
+                    if (change.positionChanged()) change.consume()
                 }
+                fine = false
             }
         },
     ) {
@@ -344,6 +421,46 @@ private fun Overview(state: AppState, span: TimeSpan, show: (TimeSpan) -> Unit, 
         val from = left.coerceAtMost(size.width - wide)
         drawRect(scheme.primary.copy(alpha = 0.18f), Offset(from, 0f), Size(wide, size.height))
         drawRect(scheme.primary, Offset(from, 0f), Size(wide, size.height), style = Stroke(2.dp.toPx()))
+        if (fine) fineMark(measurer, scheme.primary, scheme.onPrimary)
+    }
+}
+
+/** One after the other: how long each took, on its colour, and the gaps between them. The ones of the open row are stronger. */
+private fun DrawScope.times(bars: List<Bar>, selected: Int?, span: TimeSpan, top: Float, height: Float, x: (Double) -> Float, marks: Marks, grey: Color, measurer: TextMeasurer) {
+    val small = 10.sp
+    val near = Timeline.touching(bars, span, 400)
+    if (near == null) {
+        label(measurer, "Zoom in for elapsed and gap times", TextStyle(fontSize = small, color = grey), 4.dp.toPx(), top + height * 0.25f, size.width)
+        return
+    }
+    val y = top + height * 0.2f
+    val h = height * 0.6f
+    fun piece(from: Long, to: Long, color: Color, strong: Boolean, gap: Boolean) {
+        if (to <= from) return
+        val left = x(from.toDouble()).coerceIn(-4f, size.width + 4f)
+        val right = x(to.toDouble()).coerceIn(-4f, size.width + 4f)
+        if (right - left < 1f) return
+        drawRect(color.copy(alpha = if (strong) 0.4f else 0.14f), Offset(left, y), Size(right - left, h))
+        if (gap) {
+            // a line with ends: nobody sends
+            val m = y + h / 2
+            drawLine(color.copy(alpha = 0.6f), Offset(left, m), Offset(right, m), 1f)
+            for (e in listOf(left, right)) drawLine(color, Offset(e, y), Offset(e, y + h), 1f)
+        }
+        val layout = measurer.measure(Timeline.length((to - from).toDouble()), TextStyle(fontSize = small, color = color), maxLines = 1)
+        val seen = maxOf(left, 0f)
+        val room = minOf(right, size.width) - seen
+        if (layout.size.width + 6.dp.toPx() > room) return
+        val at = Offset(seen + (room - layout.size.width) / 2, y + (h - layout.size.height) / 2)
+        if (gap) drawRect(marks.ground, at - Offset(2.dp.toPx(), 0f), Size(layout.size.width + 4.dp.toPx(), layout.size.height.toFloat()))
+        drawText(layout, topLeft = at)
+    }
+    var before: Bar? = null
+    for (b in near) {
+        val strong = b.key == selected
+        before?.let { piece(it.end, b.start, marks.warning, strong, gap = true) }
+        piece(b.start, b.end, if (b.response) marks.card else marks.reader, strong, gap = false)
+        before = b
     }
 }
 

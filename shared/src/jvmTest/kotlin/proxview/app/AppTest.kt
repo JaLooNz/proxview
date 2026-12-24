@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -317,6 +318,114 @@ class AppTest {
         picture("12-timeline-overview")
     }
 
+    /** Held first, it moves a tenth as far, and lifting the finger is no tap. */
+    @Test
+    fun holdingMovesSlowly() = runDesktopComposeUiTest(width = 800, height = 700) {
+        val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
+        state.importFile("session.trace", sample("session.trace"))
+        setContent { App(state) }
+        state.span = TimeSpan(400_000.0, 800_000.0)
+        state.tab = Tab.TIMELINE
+        waitForIdle()
+        val chart = onNodeWithTag("chart")
+        for (y in listOf(60f, 130f, 230f)) {
+            state.span = TimeSpan(400_000.0, 800_000.0)
+            waitForIdle()
+            chart.performTouchInput { longClick(Offset(300f, y)) }
+            waitForIdle()
+            assertEquals(Tab.TIMELINE, state.tab)
+            assertEquals(400_000.0, state.span!!.from, 1.0)
+        }
+        chart.performTouchInput {
+            down(Offset(600f, 200f))
+            advanceEventTime(800)
+        }
+        waitForIdle()
+        chart.performTouchInput { repeat(20) { moveBy(Offset(-10f, 0f)) } }
+        picture("tap-hold")
+        chart.performTouchInput { up() }
+        waitForIdle()
+        assertEquals(400_000.0 + 20 * 500, state.span!!.from, 1.0)
+
+        // the strip: held it moves by less than without
+        val strip = onNodeWithTag("overview")
+        fun drag(hold: Boolean): Double {
+            state.span = TimeSpan(400_000.0, 800_000.0)
+            waitForIdle()
+            strip.performTouchInput {
+                down(Offset(300f, 10f))
+                if (hold) advanceEventTime(800)
+            }
+            if (hold) waitForIdle()
+            val before = state.span!!.from
+            strip.performTouchInput {
+                repeat(10) { moveBy(Offset(10f, 0f)) }
+                up()
+            }
+            waitForIdle()
+            return state.span!!.from - before
+        }
+        val fast = drag(false)
+        val slow = drag(true)
+        assertEquals(fast / 10, slow, fast / 50)
+    }
+
+    /** Every tab, and what a tap does in it, for docs/SCREENSHOTS.md. */
+    @Test
+    fun everyTabAndTap() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val state = AppState(TestPlatform(), CoroutineScope(Dispatchers.Unconfined))
+        setContent { App(state) }
+        picture("tab-connect")
+        state.importFile("card at the door.trace", ApduSample.trace())
+        waitForIdle()
+        onNodeWithText("Frames").performClick()
+        picture("tab-frames")
+        val frame = state.rows.filterIsInstance<Row.FrameRow>().first { it.frame.name == "I-block" }
+        state.toggleFrame(frame.key)
+        picture("tap-frame")
+        onNodeWithText("APDUs").performClick()
+        picture("tab-apdus")
+        onNodeWithText(state.apdus[0].text.title).performClick()
+        picture("tap-apdu-command")
+        onNodeWithText(state.apdus[0].text.title).performClick()
+        waitForIdle()
+        onNodeWithText(state.apdus[3].text.title).performClick()
+        picture("tap-apdu-response")
+        state.toggleApdu(state.apdus[3].key)
+        onNodeWithText("Files").performClick()
+        waitForIdle()
+        onNodeWithText("Timeline").performClick()
+        state.span = TimeSpan.around(state.model.start, state.model.end)
+        picture("tab-timeline")
+        val a = state.apdus[2]
+        state.showInTimeline(state.apdus[1].apdu.start, state.apdus[3].apdu.end)
+        waitForIdle()
+        onNodeWithTag("chart").performTouchInput {
+            val s = state.span!!
+            click(Offset((((a.apdu.start + a.apdu.end) / 2 - s.from) / s.length * width).toFloat(), 28f + 40f))
+        }
+        waitForIdle()
+        assertEquals(a.key, state.selectedApdu)
+        assertEquals(Tab.APDUS, state.tab)
+        picture("tap-bar")
+        onNodeWithText("Show frames").performClick()
+        waitForIdle()
+        assertEquals(Tab.FRAMES, state.tab)
+        picture("tap-show-frames")
+        onNodeWithText("Files").performClick()
+        picture("tab-files")
+        onNodeWithText("Share").performClick()
+        picture("tap-share")
+        onNodeWithText("Cancel").performClick()
+        waitForIdle()
+        onNodeWithText("Save session").performClick()
+        picture("tap-save-session")
+        onNodeWithText("Cancel").performClick()
+        waitForIdle()
+        onNodeWithText("Log").performClick()
+        picture("tab-log")
+    }
+
     /** The list moves the timeline above it, the timeline moves the list. */
     @Test
     fun apduListAndTimelineGoTogether() = runDesktopComposeUiTest(width = 420, height = 860) {
@@ -346,7 +455,7 @@ class AppTest {
         state.showInTimeline(first.start, first.end)
         state.tab = Tab.APDUS
         waitForIdle()
-        onNodeWithTag("apdu-timeline").performTouchInput { click(Offset(centerX, 28f + 25f)) }
+        onNodeWithTag("apdu-timeline").performTouchInput { click(Offset(centerX, 28f + 22f)) }
         waitForIdle()
         assertEquals(state.apdus[0].key, state.selectedApdu)
     }

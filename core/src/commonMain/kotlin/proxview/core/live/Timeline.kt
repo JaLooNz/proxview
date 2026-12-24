@@ -52,6 +52,14 @@ object Timeline {
         return out
     }
 
+    /** All bars that touch `span` and the ones next to them, null if there are more than `most`. */
+    fun touching(bars: List<Bar>, span: TimeSpan, most: Int): List<Bar>? {
+        val from = maxOf(0, firstAfter(bars, span.from) - 1)
+        var to = from
+        while (to < bars.size && bars[to].start <= span.to) if (++to - from > most) return null
+        return bars.subList(from, minOf(bars.size, to + 1)).toList()
+    }
+
     // one before it as well, it can reach into the span
     private fun firstAfter(bars: List<Bar>, from: Double): Int {
         var lo = 0

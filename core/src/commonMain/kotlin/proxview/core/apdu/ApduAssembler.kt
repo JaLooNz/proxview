@@ -23,6 +23,14 @@ class ApduAssembler {
         var data = ByteArray(0)
     }
 
+    /** Where the data of a block is in its APDU: at `offset` of `soFar`, which ends with it. */
+    class Place(val soFar: ByteArray, val offset: Int, val last: Boolean)
+
+    /** Of the frame added last, null if it was no I-block with a right CRC */
+    var place: Place? = null
+        private set
+    private val places = arrayOfNulls<Place>(2)
+
     private val open = arrayOfNulls<Open>(2)
     private val lastBlock = intArrayOf(-1, -1)
     private var activation = false
@@ -30,6 +38,7 @@ class ApduAssembler {
     private var before2: Frame? = null
 
     fun add(f: Frame): Apdu? {
+        place = null
         val result = step(f)
         before2 = before
         before = f
@@ -58,7 +67,10 @@ class ApduAssembler {
         val side = if (f.response) 1 else 0
         // the same block once more, after an error
         val b2 = before2
-        if (lastBlock[side] == pcb and 1 && b2 != null && before?.response != f.response && b2.data.contentEquals(d)) return null
+        if (lastBlock[side] == pcb and 1 && b2 != null && before?.response != f.response && b2.data.contentEquals(d)) {
+            place = places[side]
+            return null
+        }
         if (before?.name == "I-block" && before?.response == f.response) open[side] = null
         lastBlock[side] = pcb and 1
 
@@ -66,7 +78,10 @@ class ApduAssembler {
             open[side] = it
             activation = false
         }
+        val offset = a.data.size
         a.data += d.copyOfRange(header, d.size - 2)
+        place = Place(a.data, offset, pcb and 0x10 == 0)
+        places[side] = place
         if (pcb and 0x10 != 0) return null
         open[side] = null
         return Apdu(f.response, a.data, a.start, f.end, a.first..f.number, a.activation)
