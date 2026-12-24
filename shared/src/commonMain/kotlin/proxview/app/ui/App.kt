@@ -109,7 +109,7 @@ private fun StatusBar(state: AppState) {
                 state.battery?.let { b ->
                     val what = if (b.fault) ", charger fault" else if (b.full) ", full" else if (b.charging) ", charging" else ""
                     Text(
-                        "Battery ${b.percent}%$what" + if (state.sniffing) " before the capture" else "",
+                        "Battery ${b.percent}%" + if (state.sniffing) " before the capture" else what,
                         style = MaterialTheme.typography.bodySmall,
                         color = if (b.low || b.fault) marks.bad else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (b.low) FontWeight.SemiBold else null,
