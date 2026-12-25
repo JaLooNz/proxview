@@ -48,8 +48,8 @@ class ConformanceTest {
     fun activeOnlyAlwaysPresent() {
         val r = eval("hf_mfdes_sniff")
         assertTrue(r.any { it.verdict == Verdict.ACTIVE_ONLY })
-        // frame-error reaction cannot be judged from a capture
-        assertEquals(Verdict.ACTIVE_ONLY, one(r, "ISO-FRAME-ERR").verdict)
+        // a forced bit collision needs two cards, so it stays an active test
+        assertEquals(Verdict.ACTIVE_ONLY, one(r, "ISO-AC-COLL").verdict)
     }
 
     @Test

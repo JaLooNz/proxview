@@ -105,8 +105,10 @@ object Conformance {
             check("ISO-FRAME-SHORT", Suite.ISO, g1, "Type A short frame (REQA/WUPA) is 7 bits",
                 if (shorts.isEmpty()) Verdict.NOT_OBSERVED else if (shorts.all { it.bits == 7 }) Verdict.PASS else Verdict.FAIL,
                 if (shorts.isEmpty()) "no REQA or WUPA" else "${shorts.size} seen")
-            check("ISO-FRAME-ERR", Suite.ISO, g1, "Reaction to a frame with a wrong CRC or parity",
-                Verdict.ACTIVE_ONLY, "the tester must send a broken frame and watch for silence")
+            val (stim, answered) = badCommandAnswered()
+            check("ISO-FRAME-ERR", Suite.ISO, g1, "Reaction to a frame with a wrong CRC (the card stays silent)",
+                if (stim == 0) Verdict.ACTIVE_ONLY else if (answered == 0) Verdict.PASS else Verdict.FAIL,
+                if (stim == 0) "no broken command in the capture; drive one with card emulation" else if (answered == 0) "$stim broken command(s), the card stayed silent" else "the card answered $answered of $stim broken command(s)")
 
             val g2 = "Anticollision and initialization"
             isoAnticollisionA(g2)
@@ -222,8 +224,8 @@ object Conformance {
             check("EMV-TX-DECISION", Suite.EMV, g5, "Card returns a cryptogram decision",
                 if (model.apdus.isEmpty()) Verdict.NOT_OBSERVED else if (decided) Verdict.PASS else Verdict.NOT_OBSERVED,
                 if (decided) model.visits.firstOrNull { it.decision.isNotEmpty() }?.decision ?: "" else "no GENERATE AC decision in the capture")
-            check("EMV-TX-REMOVAL", Suite.EMV, g5, "Reader detects card removal (polling resumes)",
-                Verdict.ACTIVE_ONLY, "the card must be taken away during the test")
+            check("EMV-TX-REMOVAL", Suite.EMV, g5, "Reader detects card removal (polling resumes or the field goes off)",
+                removalVerdict(), removalDetail())
         }
 
         // ---- helpers ----
@@ -284,6 +286,41 @@ object Conformance {
         private fun chainingDetail(): String {
             val chained = frames.count { it.name == "I-block" && it.data.isNotEmpty() && it.data.u8(0) and 0x10 != 0 }
             return if (chained == 0) "no chaining in the capture" else "$chained chained I-blocks, each acknowledged"
+        }
+
+        /** A reader command with a wrong checksum, and whether the card answered it. For the frame-error test, which a
+         * capture can show once emulation drives the broken command. (stimuli, of them answered) */
+        private fun badCommandAnswered(): Pair<Int, Int> {
+            var stim = 0
+            var answered = 0
+            for (i in frames.indices) {
+                val f = frames[i]
+                if (!f.response && f.crc == CrcState.BAD && f.data.size >= 4) {
+                    stim++
+                    val next = frames.getOrNull(i + 1)
+                    // a card frame with a name is a real answer; a nameless fragment is noise
+                    if (next != null && next.response && next.name.isNotEmpty()) answered++
+                }
+            }
+            return stim to answered
+        }
+
+        private fun lastPart4() = frames.indexOfLast { it.name == "ATS" || it.name == "ATTRIB response" || it.name == "I-block" }
+
+        private fun removalVerdict(): Verdict {
+            val at = lastPart4()
+            if (at < 0) return Verdict.ACTIVE_ONLY
+            val end = frames[at].end
+            val polledAgain = frames.drop(at + 1).any { !it.response && it.name in setOf("REQA", "WUPA", "REQB", "WUPB") } ||
+                // a poll with no answer (the card is gone) is collapsed into a PollRow
+                model.rows.filterIsInstance<Row.PollRow>().any { it.from >= end }
+            val fieldOff = model.fieldTimes.any { !it.on && it.from >= end }
+            return if (polledAgain || fieldOff) Verdict.PASS else Verdict.ACTIVE_ONLY
+        }
+
+        private fun removalDetail(): String = when (removalVerdict()) {
+            Verdict.PASS -> "the reader went back to polling or dropped the field after the card"
+            else -> "the capture ends with the card active; take the card away during the test"
         }
     }
 }
