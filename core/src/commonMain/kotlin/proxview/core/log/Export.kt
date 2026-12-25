@@ -1,6 +1,7 @@
 package proxview.core.log
 
 import proxview.core.live.CaptureModel
+import proxview.core.replay.Replay
 import proxview.core.live.FieldChange
 import proxview.core.live.Timeline
 import proxview.core.live.Visit
@@ -20,6 +21,7 @@ enum class ExportFormat(val extension: String, val mime: String, val label: Stri
     CSV("csv", "text/csv", "Frame list, CSV"),
     TEXT("txt", "text/plain", "Frames and APDUs, text"),
     /** Only of a file that is one, see [Session] */
+    REPLAY("replay", "application/octet-stream", "Replay script, the APDU exchanges with their gaps, to feed a simulated card"),
     SESSION(Session.EXTENSION, "application/octet-stream", "ProxView session, with note, log and RF field"),
     JSON("jsonl", "application/x-ndjson", "A JSON object for each frame"),
 }
@@ -28,10 +30,18 @@ enum class ExportFormat(val extension: String, val mime: String, val label: Stri
 object Export {
     /** `field`: changes of the reader's field, `exact`: false if the times are too rough for limits. Both are for the text */
     fun convert(trace: ByteArray, format: ExportFormat, stamp: String = "", field: List<FieldChange> = emptyList(), exact: Boolean = true): ByteArray = when (format) {
+        ExportFormat.REPLAY -> replay(trace)
         ExportFormat.TRACE, ExportFormat.SESSION -> trace
         ExportFormat.CSV -> csv(trace, stamp).encodeToByteArray()
         ExportFormat.TEXT -> text(trace, stamp, field, exact).encodeToByteArray()
         ExportFormat.JSON -> json(trace).encodeToByteArray()
+    }
+
+    private fun replay(trace: ByteArray): ByteArray {
+        val model = CaptureModel(limit = Int.MAX_VALUE / 4)
+        model.add(trace)
+        model.finish()
+        return Replay.encode(Replay.ofRows(model.apdus))
     }
 
     fun frames(trace: ByteArray): List<Frame> {
