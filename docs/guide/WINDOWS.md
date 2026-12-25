@@ -116,6 +116,23 @@ line when it comes or goes; between polling commands without an answer that is o
 Each time off is held against the limits: ISO/IEC 14443 5 ms or more, EMV 5.1 to 10 ms for a reset, 15 ms or more for a power-off. The first command
 after the field came has them too: 5 ms or more, for EMV 5.1 to 10 ms. Red is outside.
 
+## Tests
+
+The **Tests** tab runs the digital conformance suite over the open capture: the ISO/IEC 10373-6 methods and the EMVCo
+Contactless Level 1 test plan, as two sections each with a pass / fail / not-seen / active-test summary. A green dot passes, a
+red one fails, grey was not seen in this capture, and a hollow one needs a driven stimulus. Each row carries the official clause
+and test-case reference, and a tag for the card (PICC), the reader (PCD) or both.
+
+| ISO/IEC 10373-6 | EMVCo Level 1 | Collision handling |
+|---|---|---|
+| ![ISO/IEC 10373-6 tests](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/tests-iso.png) | ![EMVCo Level 1 tests](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/tests-emv.png) | ![Collision handling graded](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/tests-collision.png) |
+
+Card detection and activation, anticollision of one or more cards, and a full EMV transaction show in the frame and APDU lists:
+
+| Detection and activation | Anticollision of several cards | EMV transaction |
+|---|---|---|
+| ![Card detection and activation](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/capture-detection.png) | ![Anticollision of several cards](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/anticollision.png) | ![EMV transaction](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/emv-transaction.png) |
+
 ## Files and sharing
 
 Captures go to `ProxView` in your user folder, or to a folder that you choose.

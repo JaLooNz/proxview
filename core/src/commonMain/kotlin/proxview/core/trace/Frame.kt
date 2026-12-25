@@ -61,7 +61,8 @@ class FrameDecoder {
 
         val short = !r.response && d.size == 1 && r.duration in SHORTEST_FRAME until SHORT_FRAME
         if (!r.response) {
-            if (short) {
+            if (short && (d.u8(0) == 0x26 || d.u8(0) == 0x52)) {
+                // only a real REQA/WUPA switches to type A; a one-byte noise frame keeps the current type
                 typeB = false
             } else if (d.size > 2) {
                 if (Crc.B.check(d)) typeB = true else if (Crc.A.check(d)) typeB = false

@@ -74,7 +74,7 @@ fun ConformanceScreen(state: AppState) {
                     Text(group, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 8.dp, bottom = 2.dp))
                 }
                 for (r in ofSuite.filter { it.group == group }) {
-                    item(key = r.id) { TestRow(r, color(r.verdict), word(r.verdict)) }
+                    item(key = r.id) { TestRow(r, color(r.verdict), word(r.verdict), marks) }
                 }
             }
             item(key = "div-${suite.name}") { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
@@ -83,14 +83,24 @@ fun ConformanceScreen(state: AppState) {
 }
 
 @Composable
-private fun TestRow(r: TestResult, dot: Color, word: String) {
+private fun TestRow(r: TestResult, dot: Color, word: String, marks: Marks) {
+    val actorColor = when (r.actor) {
+        proxview.core.conformance.Actor.PICC -> marks.types[proxview.core.trace.CardType.A] ?: dot
+        proxview.core.conformance.Actor.PCD -> marks.reader
+        proxview.core.conformance.Actor.BOTH -> MaterialTheme.colorScheme.outline
+    }
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.size(10.dp).padding(top = 5.dp)) {
             androidx.compose.foundation.layout.Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
         }
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Text(r.title, color = MaterialTheme.colorScheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(when (r.actor) { proxview.core.conformance.Actor.PICC -> "PICC"; proxview.core.conformance.Actor.PCD -> "PCD"; proxview.core.conformance.Actor.BOTH -> "A+B" },
+                    style = MaterialTheme.typography.labelSmall, color = actorColor)
+                Text("  ${r.title}", color = MaterialTheme.colorScheme.onSurface)
+            }
             SelectionContainer { Text(r.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (r.reference.isNotEmpty()) Text(r.reference, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
         }
         Text(word, style = MaterialTheme.typography.labelMedium, color = dot, modifier = Modifier.padding(start = 8.dp))
     }
