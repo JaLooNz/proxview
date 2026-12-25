@@ -43,10 +43,11 @@ fun ConformanceScreen(state: AppState) {
         return
     }
     val marks = LocalMarks.current
+    val outline = MaterialTheme.colorScheme.outline
     fun color(v: Verdict) = when (v) {
-        Verdict.PASS -> marks.types[proxview.core.trace.CardType.A]?.let { marks.card } ?: marks.card
+        Verdict.PASS -> marks.card
         Verdict.FAIL -> marks.bad
-        Verdict.NOT_OBSERVED -> MaterialTheme.colorScheme.outline
+        Verdict.NOT_OBSERVED -> outline
         Verdict.ACTIVE_ONLY -> marks.warning
     }
     fun word(v: Verdict) = when (v) {
