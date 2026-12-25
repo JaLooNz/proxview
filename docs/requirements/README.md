@@ -15,14 +15,15 @@ our own words with official test-case IDs / clauses as bare references; no spec 
 | [emv-pcd-analogue.md](emv-pcd-analogue.md) | EMVCo PCD Analogue (reader RF under test) — ~45 cases, mostly real-bench-only. |
 | [iso-10373-6.md](iso-10373-6.md) | ISO/IEC 10373-6 test methods (PICC + PCD, analog + digital) + **3 PCD-side diagrams** and a Type A activation sequence. |
 | [fpga-cross-check.md](fpga-cross-check.md) | What the spy sniffer FPGA exposes vs what the suite needs, and the FPGA changes that would close the gap. |
+| [beyond-spec-pcd.md](beyond-spec-pcd.md) | Exception tests of the **reader** beyond the specs: abnormal card answers, signs of a crash or overflow, how to produce them. |
 
 ## The implemented evaluator
 
-`core/src/commonMain/kotlin/proxview/core/conformance/Conformance.kt` runs **100 digital conformance
+`core/src/commonMain/kotlin/proxview/core/conformance/Conformance.kt` runs **113 digital conformance
 cases** over a captured trace, each tagged with its **actor** (PICC / PCD / both) and an **official
-reference** (CA/CB/CC, ISO clause, or EMV book). Split: 42 PICC (card), 39 PCD (reader, incl. the ISO
-Annex H group), 19 both. Shown in the app's **Tests** tab with the actor and reference per case; verified
-by 158 core tests, including 68 on synthetic good/bad exchanges built in the device's trace format.
+reference** (CA/CB/CC, ISO clause, or EMV book). Split: 42 PICC (card), 52 PCD (reader, incl. the ISO
+Annex H group and 13 beyond-spec cases), 19 both. Shown in the app's **Tests** tab with the actor and reference per case; verified
+by 182 core tests, including 90 on synthetic good/bad exchanges built in the device's trace format.
 
 Verdicts: **Pass / Fail / Not seen / Active test** (the last needs a stimulus the capture doesn't carry).
 A clean phone-payment trace passes all ~48 of its applicable cases.

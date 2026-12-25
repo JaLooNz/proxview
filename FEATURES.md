@@ -41,7 +41,7 @@ against ISO/IEC 14443 and EMV, and a digital conformance suite — live, on Wind
 ## Tests — digital conformance
 
 A separate Tests tab runs a digital conformance suite over the open capture: the ISO/IEC 10373-6 methods and the EMVCo
-Contactless Level 1 test plan, a FeliCa (NFC-F) group and a beyond-spec exception group, 100 cases shown as sections
+Contactless Level 1 test plan, a FeliCa (NFC-F) group and a beyond-spec exception group, 113 cases shown as sections
 (ISO/IEC 10373-6, EMVCo, FeliCa and Exception handling), each with a pass / fail / not-seen / active-test summary. Cases are titled in our own words with the official clause and test-case references, because the
 procedures themselves are copyrighted.
 
@@ -64,6 +64,9 @@ Groups:
   removal.
 - **Reader (PCD) side** — the reader's own parity, running the anticollision loop to a full SELECT, granting the card's WTX, and
   recovering with R(NAK).
+- **Reader with a faulty card** — beyond the specifications: how the reader takes a wrong UID, SAK, ATS or ATQB, blocks that are
+  too long, damaged, reserved or out of turn, and endless chains, and whether it hangs or sends damaged frames afterwards. Listed
+  only if the capture has such an answer. See [docs/requirements/beyond-spec-pcd.md](docs/requirements/beyond-spec-pcd.md).
 - **FeliCa (NFC-F, JIS X 6319-4)** — the length byte and CRC-16 of each frame, the Polling command and its response (IDm and PMm),
   matching command and response codes, a consistent card number (IDm) across a session, and a structured transaction
   (Request Service, Read and Write Without Encryption with their status flags).

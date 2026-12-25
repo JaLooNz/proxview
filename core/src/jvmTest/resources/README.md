@@ -7,7 +7,9 @@ Made with the signal generator and test bench of the firmware, `tools/pm5_sniff_
 - `capabilities.bin`: the answer of a PM5 to `CMD_CAPABILITIES`
 - `emv.trace`, `emv.field`: activation, an EMV transaction and field events, plan `full`: `signal_gen 1 20 40 1 full`
 - `collide.trace`, `collide.field`: several cards that answer at once, plan `collide`: `signal_gen 2 150 90 0 collide`.
-  Both through `testbench 1181`
+- `reader_sound.trace`, `reader_careless.trace` and their `.field`: a card that sends what no card may, plan
+  `pcd_exceptions`: `signal_gen 3 0 20 1 pcd_exceptions`, the second with `PCDX=1`, a reader that goes on as if the
+  answers were good. These and the two above through `testbench 1181`
 
 ## recorded
 
