@@ -25,6 +25,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,21 +49,25 @@ import proxview.core.trace.CardType
 fun App(state: AppState, dark: Boolean = isSystemInDarkTheme()) {
     ProxViewTheme(dark) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                if (state.client == null && state.title.isEmpty() && state.tab != Tab.FILES && state.tab != Tab.LOG) {
-                    Tabs(state)
-                    ConnectScreen(state)
-                } else {
-                    StatusBar(state)
-                    Tabs(state)
-                    Box(Modifier.weight(1f)) {
-                        when (state.tab) {
-                            Tab.FRAMES -> FramesScreen(state)
-                            Tab.CARDS -> CardsScreen(state)
-                            Tab.APDUS -> ApdusScreen(state)
-                            Tab.TIMELINE -> TimelineScreen(state)
-                            Tab.FILES -> FilesScreen(state)
-                            Tab.LOG -> LogScreen(state)
+            BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
+                CompositionLocalProvider(LocalLow provides (maxHeight < 480.dp)) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (state.client == null && state.title.isEmpty() && state.tab != Tab.FILES && state.tab != Tab.LOG) {
+                            Tabs(state)
+                            ConnectScreen(state)
+                        } else {
+                            StatusBar(state)
+                            Tabs(state)
+                            Box(Modifier.weight(1f)) {
+                                when (state.tab) {
+                                    Tab.FRAMES -> FramesScreen(state)
+                                    Tab.CARDS -> CardsScreen(state)
+                                    Tab.APDUS -> ApdusScreen(state)
+                                    Tab.TIMELINE -> TimelineScreen(state)
+                                    Tab.FILES -> FilesScreen(state)
+                                    Tab.LOG -> LogScreen(state)
+                                }
+                            }
                         }
                     }
                 }
@@ -79,13 +89,15 @@ private fun Tabs(state: AppState) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
         for (t in Tab.entries) {
             val on = state.tab == t
+            val place = remember { BringIntoViewRequester() }
+            LaunchedEffect(on) { if (on) place.bringIntoView() }
             Column(
-                Modifier.semantics { selected = on }.clickable(role = Role.Tab) { state.tab = t }.padding(horizontal = 8.dp),
+                Modifier.bringIntoViewRequester(place).semantics { selected = on }.clickable(role = Role.Tab) { state.tab = t }.padding(horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
                     t.label,
-                    Modifier.padding(vertical = 12.dp),
+                    Modifier.padding(vertical = if (LocalLow.current) 7.dp else 12.dp),
                     color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
                 )
@@ -100,6 +112,17 @@ private fun Tabs(state: AppState) {
 private fun TypeChoice(state: AppState) {
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (t in state.types) FilterChip(state.type == t, { state.chooseType(t) }, { Text(if (t == CardType.F) t.short else t.title) })
+    }
+}
+
+@Composable
+private fun MoreActions(state: AppState, between: @Composable () -> Unit = {}) {
+    if (state.sniffing) return
+    if (state.deviceState == DeviceState.READY) if (state.single) TypeChoice(state) else CheckRow("FeliCa as well", state.felica, state::chooseFelica)
+    between()
+    if (state.title.isNotEmpty()) {
+        TextButton(onClick = { state.cutNow() }) { Text("Cut") }
+        SaveSession(state)
     }
 }
 
@@ -146,15 +169,11 @@ private fun StatusBar(state: AppState) {
                 DeviceState.STOPPING -> {}
                 DeviceState.CLOSED -> if (state.title.isNotEmpty()) OutlinedButton(onClick = { state.closeCapture() }) { Text("Close") }
             }
+            if (LocalLow.current) MoreActions(state)
         }
-        if (!state.sniffing && (state.deviceState == DeviceState.READY || state.title.isNotEmpty())) {
+        if (!LocalLow.current && !state.sniffing && (state.deviceState == DeviceState.READY || state.title.isNotEmpty())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (state.deviceState == DeviceState.READY) if (state.single) TypeChoice(state) else CheckRow("FeliCa as well", state.felica, state::chooseFelica)
-                Spacer(Modifier.weight(1f))
-                if (state.title.isNotEmpty()) {
-                    TextButton(onClick = { state.cutNow() }) { Text("Cut") }
-                    SaveSession(state)
-                }
+                MoreActions(state) { Spacer(Modifier.weight(1f)) }
             }
         }
         if (state.sessionNote.isNotEmpty()) Text(state.sessionNote, style = MaterialTheme.typography.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)

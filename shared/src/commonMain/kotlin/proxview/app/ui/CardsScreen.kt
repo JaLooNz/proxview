@@ -53,7 +53,7 @@ private fun VisitItem(state: AppState, v: Visit) {
                 CardType.F -> "IDm"
             }
             Text(
-                if (v.id.isEmpty()) "$label not captured" else "$label ${v.id}" + if (v.random) ", random" else "",
+                if (v.id.isEmpty()) "$label not captured" else "$label ${v.id}",
                 Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text("${ms(Frame.tenths(v.start) / 10.0)} ms", color = grey, fontSize = 12.sp)
@@ -61,6 +61,7 @@ private fun VisitItem(state: AppState, v: Visit) {
         for (a in v.applications) Text(if (a.label.isEmpty()) a.aid else "${a.label}, ${a.aid}", fontSize = 13.sp, fontFamily = if (a.label.isEmpty()) FontFamily.Monospace else null)
         FlowRow(Modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Mark("took ${Timeline.length((v.end - v.start).toDouble())}", marks.card, strong = true)
+            if (v.random) Mark("random number", grey)
             if (v.decision.isNotEmpty()) Mark(v.decision, marks.reader)
             Mark(count(v.frames, "frame"), grey)
             if (v.apdus > 0) Mark(count(v.apdus, "command"), grey)

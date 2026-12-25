@@ -271,7 +271,8 @@ class AppTest {
         onNodeWithText("Cards").performClick()
         waitForIdle()
         assertEquals(3, state.visits.size)
-        onNodeWithText("UID 08A1B2C3, random").assertExists()
+        onNodeWithText("UID 08A1B2C3").assertExists()
+        onNodeWithText("random number").assertExists()
         onNodeWithText("TESTPAY, A0000009990001").assertExists()
         onNodeWithText("Online approval asked for").assertExists()
         onNodeWithText("activated 3 times").assertExists()
@@ -290,10 +291,10 @@ class AppTest {
         assertEquals("WUPA", (state.rows.first { it.key == state.selectedFrame } as Row.FrameRow).frame.name)
     }
 
-    /** Nothing to check by itself, the pictures are for eyes: dark, and with the largest text of a phone. */
+    /** Nothing to check by itself, the pictures are for eyes: dark, with the largest text of a phone, and with the phone on its side. */
     @Test
     fun darkAndLarge() {
-        for ((name, dark, text) in listOf(Triple("dark", true, 1f), Triple("large", false, 1.6f))) runDesktopComposeUiTest(width = 420, height = 860) {
+        for ((name, dark, text) in listOf(Triple("dark", true, 1f), Triple("large", false, 1.6f), Triple("side", false, 1f))) runDesktopComposeUiTest(width = if (name == "side") 860 else 420, height = if (name == "side") 400 else 860) {
             val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
             state.importFile("a day at the door.trace", ApduSample.visits())
             setContent { CompositionLocalProvider(LocalDensity provides Density(1f, text)) { App(state, dark) } }
@@ -305,6 +306,7 @@ class AppTest {
             state.goToApdu(state.apdus[5].key)
             picture("$name-apdus")
             state.showInTimeline(state.visits[0].start, state.visits[0].end)
+            assertTrue(onNodeWithTag("chart").fetchSemanticsNode().size.height >= 150)
             picture("$name-timeline")
             state.tab = Tab.FILES
             picture("$name-files")

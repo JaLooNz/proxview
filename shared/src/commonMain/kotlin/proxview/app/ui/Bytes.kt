@@ -94,11 +94,12 @@ fun PhaseMark(phase: Phase) {
 }
 
 /** How long it took, and how long nothing was sent before it. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Times(elapsed: Long, gap: Long?, response: Boolean, modulation: Modulation? = null) {
     val marks = LocalMarks.current
     val side = if (response) marks.card else marks.reader
-    Row(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    FlowRow(Modifier.padding(vertical = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         if (gap != null) TimeMark("gap", gap, marks.warning)
         TimeMark("elapsed", elapsed, side)
         if (modulation != null) Mark(modulation.short, marks.types.getValue(modulation.type), strong = modulation.change != null)

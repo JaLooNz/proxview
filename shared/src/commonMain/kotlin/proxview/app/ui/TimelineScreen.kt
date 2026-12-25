@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -110,6 +113,7 @@ fun TimelineScreen(state: AppState) {
     val span = shownSpan(state)
     var iso by remember { mutableStateOf(true) }
     var emv by remember { mutableStateOf(true) }
+    var help by remember { mutableStateOf(false) }
 
     fun show(s: TimeSpan) = move(state, s)
 
@@ -124,22 +128,43 @@ fun TimelineScreen(state: AppState) {
             if (state.sniffing) CheckRow("Follow", state.follow) { state.follow = it }
             CheckRow("ISO limits", iso) { iso = it }
             CheckRow("EMV limits", emv) { emv = it }
+            TextButton(onClick = { help = true }) { Text("Help") }
         }
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Window ${Timeline.length(span.length)}", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        // in a row that can be moved: with large text it is wider than a phone
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(Timeline.length(span.length), style = MaterialTheme.typography.bodySmall)
+            if (model.phases.isNotEmpty()) for (p in Phase.entries) PhaseMark(p)
             for (t in CardType.entries) TypeMark(t)
         }
-        if (model.phases.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (p in Phase.entries) PhaseMark(p) }
         Chart(state, span, if (model.field.isEmpty()) WITHOUT_FIELD else ALL, iso, emv, ::show, Modifier.fillMaxWidth().weight(1f).testTag("chart"))
         Overview(state, span, ::show, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).height(30.dp).testTag("overview"))
-        Text(
-            "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom. The strip is the whole capture, drag its window. Tap a bar to go to it. Its upper edge has the colour of its type, a line shows where the bit rate changes. The light grounds are the activation of a card and the protocol of part 4. The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside. Open on the right: no upper limit.",
-            Modifier.padding(12.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
+    if (help) Help { help = false }
 }
+
+@Composable
+private fun Help(close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        confirmButton = { TextButton(onClick = close) { Text("OK") } },
+        title = { Text("Timeline") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (l in HELP) Text(l)
+            }
+        },
+    )
+}
+
+private val HELP = listOf(
+    "Drag to move, hold first to move slowly, pinch or turn the wheel to zoom.",
+    "The strip is the whole capture, drag its window.",
+    "Tap a bar to go to it.",
+    "Its upper edge has the colour of its type, a line shows where the bit rate changes.",
+    "The light grounds are the activation of a card and the protocol of part 4.",
+    "The thin boxes show when a frame was allowed to start: ISO/IEC 14443 above the bars, EMV below, red where it came outside.",
+    "Open on the right: no upper limit.",
+)
 
 /** What is on the screen: where the user went, the last seconds while a capture runs, or all of it. */
 private fun shownSpan(state: AppState): TimeSpan {
@@ -166,7 +191,7 @@ private fun move(state: AppState, s: TimeSpan) {
 @Composable
 fun ApduTimeline(state: AppState) {
     state.version
-    Chart(state, shownSpan(state), APDUS, iso = false, emv = false, { move(state, it) }, Modifier.fillMaxWidth().height(150.dp).testTag("apdu-timeline"))
+    Chart(state, shownSpan(state), APDUS, iso = false, emv = false, { move(state, it) }, Modifier.fillMaxWidth().height(if (LocalLow.current) 100.dp else 150.dp).testTag("apdu-timeline"))
     HorizontalDivider()
 }
 

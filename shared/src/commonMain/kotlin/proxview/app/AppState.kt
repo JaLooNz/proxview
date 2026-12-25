@@ -505,6 +505,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     }
 
     fun goToApdusOf(v: Visit) {
+        span = TimeSpan.around(v.start, v.end)
         apdus.firstOrNull { it.apdu.start >= v.start }?.let { goToApdu(it.key) }
     }
 

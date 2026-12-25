@@ -17,6 +17,9 @@ class Marks(val reader: Color, val card: Color, val iso: Color, val emv: Color, 
 private val lightMarks = Marks(Color(0xFF1D5FA8), Color(0xFF0B6E4F), Color(0xFF7A4FB5), Color(0xFFB25E00), Color(0xFFB3261E), Color(0xFF8A5A00), Color(0xFFFAFCFB), Color(0xFFB3450B), mapOf(CardType.A to Color(0xFF00838F), CardType.B to Color(0xFFB0307A), CardType.F to Color(0xFF6D6A00)), mapOf(Phase.ACTIVATION to Color(0xFFFFF4CC), Phase.PROTOCOL to Color(0xFFE0F2FF)))
 private val darkMarks = Marks(Color(0xFF8DBDFF), Color(0xFF6FD6AE), Color(0xFFC6A6F2), Color(0xFFFFB366), Color(0xFFFF8A80), Color(0xFFFFCC66), Color(0xFF101413), Color(0xFFFFA071), mapOf(CardType.A to Color(0xFF5FD9E6), CardType.B to Color(0xFFFF93CB), CardType.F to Color(0xFFDDD75A)), mapOf(Phase.ACTIVATION to Color(0xFF332C10), Phase.PROTOCOL to Color(0xFF12293A)))
 
+/** Little height, a phone on its side: things stand next to each other */
+val LocalLow = staticCompositionLocalOf { false }
+
 val LocalMarks = staticCompositionLocalOf { lightMarks }
 
 /** Light grounds for the parts of a frame or an APDU. The labels next to the bytes say the same without colour. */
