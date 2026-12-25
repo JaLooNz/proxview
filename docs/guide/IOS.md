@@ -87,6 +87,14 @@ line when it comes or goes; between polling commands without an answer that is o
 Each time off is held against the limits: ISO/IEC 14443 5 ms or more, EMV 5.1 to 10 ms for a reset, 15 ms or more for a power-off. The first command
 after the field came has them too: 5 ms or more, for EMV 5.1 to 10 ms. Red is outside.
 
+## Examples
+
+Card detection and activation, anticollision of one or more cards, and a full EMV transaction show in the frame and APDU lists:
+
+| Detection and activation | Anticollision of several cards | EMV transaction |
+|---|---|---|
+| ![Card detection and activation](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/capture-detection.png) | ![Anticollision of several cards](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/anticollision.png) | ![EMV transaction](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/emv-transaction.png) |
+
 ## Files and sharing
 
 Captures are in the Files app under *On My iPhone, ProxView*, or in a folder that you choose, iCloud Drive as well.
