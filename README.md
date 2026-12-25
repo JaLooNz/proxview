@@ -26,6 +26,7 @@ fit in its memory. There is no live view, RF field, battery or higher bit rate. 
 - **RF field**: when the reader's field comes and goes, and its steps on the timeline, without a scale. The times it was off, and on before the first command, against ISO/IEC 14443 and EMV. Needs the firmware of the branch `pm5-sniff-live-field`.
 - **Battery**: its level and whether it charges, between captures.
 - **Phases**: activation and the active protocol of part 4 on light grounds.
+- **Cards**: a line for each card with its number, applications, decision, time and errors. A tap goes to its part of the capture.
 - **Commands**: P1, P2 and the class in words for ISO/IEC 7816-4, GlobalPlatform with its secure channels, and EMV with kernels 2 and 3. Of kernel 8, READ DATA and WRITE DATA are a guess and say so. The values that a card asks for in PDOL and CDOL get their names.
 - **Bytes**: framing in grey, payload on a light ground, in APDUs a colour each for CLA, INS, P1, P2, Lc, data, Le and the status word.
 - **Times**: how long each frame and APDU took and the gap before it, in the lists and between the lanes of the timeline.

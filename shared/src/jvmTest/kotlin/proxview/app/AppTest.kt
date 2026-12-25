@@ -256,6 +256,35 @@ class AppTest {
         assertTrue(platform.store.list().isEmpty())
     }
 
+    /** A line for each card, a tap shows its part of the timeline. */
+    @Test
+    fun cards() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
+        state.importFile("a day at the door.trace", ApduSample.visits())
+        setContent { App(state) }
+        waitForIdle()
+        onNodeWithText("Cards").performClick()
+        waitForIdle()
+        assertEquals(3, state.visits.size)
+        onNodeWithText("UID 08A1B2C3, random").assertExists()
+        onNodeWithText("TESTPAY, A0000009990001").assertExists()
+        onNodeWithText("Online approval asked for").assertExists()
+        onNodeWithText("activated 3 times").assertExists()
+        onNodeWithText("1 refused").assertExists()
+        picture("cards")
+        onNodeWithText("activated 3 times").performClick()
+        waitForIdle()
+        assertEquals(Tab.TIMELINE, state.tab)
+        val v = state.visits[1]
+        assertTrue(state.span!!.from <= v.start && state.span!!.to >= v.end)
+        state.goToApdusOf(state.visits[2])
+        waitForIdle()
+        assertEquals("READ BINARY offset 0", state.apdus.first { it.key == state.selectedApdu }.text.title)
+        state.goToFramesOf(state.visits[1])
+        waitForIdle()
+        assertEquals("WUPA", (state.rows.first { it.key == state.selectedFrame } as Row.FrameRow).frame.name)
+    }
+
     @Test
     fun olderHardware() = runDesktopComposeUiTest(width = 420, height = 860) {
         val platform = TestPlatform()

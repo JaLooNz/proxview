@@ -52,6 +52,7 @@ fun App(state: AppState) {
                     Box(Modifier.weight(1f)) {
                         when (state.tab) {
                             Tab.FRAMES -> FramesScreen(state)
+                            Tab.CARDS -> CardsScreen(state)
                             Tab.APDUS -> ApdusScreen(state)
                             Tab.TIMELINE -> TimelineScreen(state)
                             Tab.FILES -> FilesScreen(state)
@@ -78,7 +79,7 @@ private fun Tabs(state: AppState) {
         for (t in Tab.entries) {
             val on = state.tab == t
             Column(
-                Modifier.semantics { selected = on }.clickable(role = Role.Tab) { state.tab = t }.padding(horizontal = 14.dp),
+                Modifier.semantics { selected = on }.clickable(role = Role.Tab) { state.tab = t }.padding(horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(

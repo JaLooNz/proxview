@@ -65,7 +65,7 @@ private enum class Chip(val label: String, val word: String, val group: Int, val
     FIELD("RF field", "FIELD", 3),
 }
 
-private fun ms(us: Double): String {
+internal fun ms(us: Double): String {
     val t = (us + 0.5).toLong()
     return "${t / 1000}.${(t % 1000).toString().padStart(3, '0')}"
 }

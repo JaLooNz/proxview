@@ -64,6 +64,8 @@ class CaptureModel(
     showCardNumbers: Boolean = false,
     /** False if the times of the capture are too rough for limits */
     private val exact: Boolean = true,
+    /** The cards, one after the other */
+    val visits: MutableList<Visit> = ArrayList(),
 ) {
     /** For the timeline, in the order of their start. Every frame has one, those that are only counted as well */
     val frameBars = ArrayList<Bar>()
@@ -100,6 +102,7 @@ class CaptureModel(
     private val timing = TimingRules()
     private val reader = FrameReader()
     private val modulations = ModulationRules(exact)
+    private val visitRules = VisitRules(visits)
     private var nextKey = 0
 
     private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val text: FrameText, val modulation: Modulation, val phase: Phase?, val gap: Long?)
@@ -155,9 +158,11 @@ class CaptureModel(
         if (limits.any { !it.met }) limitsBroken++
         val apdu = assembler.add(f)
         val apduText = apdu?.let(text::decode)
+        var apduRow: ApduRow? = null
         if (apdu != null && apduText != null) {
             val row = ApduRow(nextKey++, apdu, apduText, ApduSegments.of(apdu.data, apdu.response, true), lastApduEnd?.let { apdu.start - it })
             lastApduEnd = apdu.end
+            apduRow = row
             apdus += row
             apduBars += Timeline.apduBar(row)
         }
@@ -177,6 +182,8 @@ class CaptureModel(
         held?.let(::put)
         held = null
         put(ready)
+        // after its frame, that can begin the visit
+        apduRow?.let(visitRules::apdu)
     }
 
     private fun put(r: Ready) {
@@ -184,6 +191,7 @@ class CaptureModel(
         rows += row
         phase(r.phase, r.frame)
         frameBars += Timeline.frameBar(row)
+        visitRules.frame(r.frame, row.late)
     }
 
     private fun phase(p: Phase?, f: Frame) {
@@ -240,6 +248,7 @@ class CaptureModel(
             if (since != null) fieldTimes += FieldTime(since, at, !change.on, times)
             if (!change.on) {
                 phaseRules.fieldOff()
+                visitRules.fieldOff()
                 phaseEnds = true
             }
             val p = polls
@@ -300,6 +309,7 @@ class CaptureModel(
         val gone = field.indexOfFirst { it.at >= first }
         if (gone > 1) field.subList(0, gone - 1).clear()
         fieldTimes.removeAll { it.to < first }
+        visits.removeAll { it.end < first }
         phases.removeAll { it.to < first }
         apduBars.subList(0, apduBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
     }

@@ -21,6 +21,7 @@ import proxview.core.live.FieldChange
 import proxview.core.live.Row
 import proxview.core.live.TimeSpan
 import proxview.core.live.Timeline
+import proxview.core.live.Visit
 import proxview.core.log.CaptureFile
 import proxview.core.log.Export
 import proxview.core.log.ExportFormat
@@ -36,7 +37,7 @@ import proxview.core.transport.DeviceRef
 import proxview.core.transport.LinkKind
 import proxview.core.transport.LinkProvider
 
-enum class Tab(val label: String) { FRAMES("Frames"), APDUS("APDUs"), TIMELINE("Timeline"), FILES("Files"), LOG("Log") }
+enum class Tab(val label: String) { FRAMES("Frames"), CARDS("Cards"), APDUS("APDUs"), TIMELINE("Timeline"), FILES("Files"), LOG("Log") }
 
 class LogLine(val stamp: String, val text: String, val warning: Boolean)
 
@@ -47,7 +48,8 @@ class LogLine(val stamp: String, val text: String, val warning: Boolean)
 class AppState(val platform: Platform, private val scope: CoroutineScope) : CaptureListener {
     val rows = mutableStateListOf<Row>()
     val apdus = mutableStateListOf<ApduRow>()
-    var model by mutableStateOf(CaptureModel(rows, apdus))
+    val visits = mutableStateListOf<Visit>()
+    var model by mutableStateOf(CaptureModel(rows, apdus, visits = visits))
         private set
 
     /** Changes with every frame, for what is drawn from the lists of the model */
@@ -436,7 +438,8 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     private fun clear(name: String) {
         rows.clear()
         apdus.clear()
-        model = CaptureModel(rows, apdus, showCardNumbers = showCardNumbers, exact = !name.startsWith(ROUGH))
+        visits.clear()
+        model = CaptureModel(rows, apdus, visits = visits, showCardNumbers = showCardNumbers, exact = !name.startsWith(ROUGH))
         title = name
         sessionNote = ""
         transactions = 0
@@ -485,6 +488,15 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         val middle = (from + to) / 2.0
         follow = false
         span = TimeSpan(middle - length / 2, middle + length / 2)
+    }
+
+    /** Its first frame, or its first APDU. */
+    fun goToFramesOf(v: Visit) {
+        rows.firstOrNull { it is Row.FrameRow && it.frame.start >= v.start }?.let { goToFrame(it.key) }
+    }
+
+    fun goToApdusOf(v: Visit) {
+        apdus.firstOrNull { it.apdu.start >= v.start }?.let { goToApdu(it.key) }
     }
 
     fun goToFramesOf(row: ApduRow) {

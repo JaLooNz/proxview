@@ -50,6 +50,13 @@ The light grounds: yellow while a card is activated, blue while the protocol of 
 
 ![Activation and protocol](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/phases-frames.png)
 
+## Cards
+
+A line for each card that was at the reader: its number, the applications that were chosen, what an EMV card decided, how long it took and what went wrong.
+Tap it for its part of the timeline, or go to its frames or APDUs. A reader that looks for the same card again within a second gets no new line.
+
+![Cards](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/cards.png)
+
 ## APDUs
 
 Blocks put together to commands and responses. The small timeline goes to the one that you tap. Card numbers and PINs are masked unless you tick *Card numbers, PINs*.
