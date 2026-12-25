@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.swipe
@@ -254,7 +257,7 @@ class AppTest {
         state.tab = Tab.TESTS
         waitForIdle()
         picture("tests-iso")                  // the ISO/IEC 10373-6 test results (top of the list)
-        onNodeWithText("EMVCo Contactless L1 digital", substring = true).performScrollTo()
+        scrollTestsTo("EMVCo Contactless L1 digital")
         waitForIdle()
         picture("tests-emv")                  // the EMVCo Contactless Level 1 test results
 
@@ -267,9 +270,14 @@ class AppTest {
         picture("anticollision")              // anticollision of one or more cards in the frame list
         state.tab = Tab.TESTS
         waitForIdle()
-        onNodeWithText("Bit collision handled", substring = true).performScrollTo()
+        scrollTestsTo("Bit collision handled")
         waitForIdle()
         picture("tests-collision")            // collision handling graded
+    }
+
+    /** The list of tests is lazy: a row outside the window does not exist until the list goes to it. */
+    private fun DesktopComposeUiTest.scrollTestsTo(text: String) {
+        onNode(hasScrollToNodeAction()).performScrollToNode(hasText(text, substring = true))
     }
 
     /** Records without a button, cuts, and connects again after the link broke. */
