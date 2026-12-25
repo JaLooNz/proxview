@@ -745,14 +745,13 @@ class AppTest {
         val apdu = state.apdus[0]
         state.showInTimeline(apdu.apdu.start, apdu.apdu.end)
         picture("8-apdu-timeline")
-        // the lane of the reader's APDUs is the first one of the chart
-        val root = onRoot()
-        root.performTouch(Offset(450f, 215f))
-        waitForIdle()
-        if (state.tab == Tab.TIMELINE) for (y in 150..330 step 15) {
-            root.performTouch(Offset(450f, y.toFloat()))
+        // the reader's APDUs are a lane near the top of the chart; tap down it, on the
+        // chart node itself so the tab bar above is out of the way, until it leads to the APDU
+        val chart = onNodeWithTag("chart")
+        for (y in 10..240 step 10) {
+            chart.performTouchInput { click(Offset(centerX, y.toFloat())) }
             waitForIdle()
-            if (state.tab == Tab.APDUS) break
+            if (state.tab == Tab.APDUS && state.selectedApdu == apdu.key) break
         }
         assertEquals(Tab.APDUS, state.tab)
         assertEquals(apdu.key, state.selectedApdu)
