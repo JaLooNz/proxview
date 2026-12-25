@@ -127,8 +127,8 @@ class ConformanceValidationTest {
 
     @Test
     fun atsFrameSizeFieldOutOfRangeFails() {
-        // T0 low nibble (FSCI) = 9 is out of the 0..8 range
-        val t = activationWith("E080", "0579807002")
+        // T0 low nibble (FSCI) = 13 is out of the 0..12 range
+        val t = activationWith("E080", "057D807002")
         assertEquals(Verdict.FAIL, verdict(t, "ISO-ACT-ATS-FSCI"))
         assertEquals(Verdict.PASS, verdict(t, "ISO-ACT-ATS-TL"))
     }
@@ -274,16 +274,16 @@ class ConformanceValidationTest {
     @Test
     fun startupGuardTimeOutOfRangeFails() {
         // TB(1) low nibble (SFGI) = 15 is reserved
-        val t = activationWith("E080", "0578808F02")
+        val t = activationWith("E080", "0578808F02").ppse()
         assertEquals(Verdict.FAIL, verdict(t, "EMV-ACT-SFGI"))
     }
 
     @Test
     fun atqbMaxFrameSizeOutOfRangeFails() {
-        // type B: ATQB protocol info frame-size code = 10 is out of the 0..9 range
+        // type B: ATQB protocol info frame-size code = 13 is out of the 0..12 range
         val t = Tape().apply {
             frame(false, "050000", 0, typeB = true)                       // REQB
-            frame(true, "50000000000000000000A000", 2304, typeB = true)   // ATQB, frame size code 10
+            frame(true, "50000000000000000000D000", 2304, typeB = true)   // ATQB, frame size code 13
         }
         assertEquals(Verdict.FAIL, verdict(t, "ISO-AC-ATQB-FSCI"))
     }
@@ -421,7 +421,7 @@ class ConformanceValidationTest {
         // REQB asks for the extended ATQB; the card returns a 13-byte ATQB with a 4th protocol-info byte (SFGI)
         val t = Tape().apply {
             frame(false, "050010", 0, typeB = true)                     // REQB, extended-ATQB bit
-            frame(true, "50112233440000000077 81C105".filterNot { it == ' ' }, 2304, typeB = true)
+            frame(true, "50112233440000000077 81C150".filterNot { it == ' ' }, 2304, typeB = true)
         }
         assertEquals(Verdict.PASS, verdict(t, "ISO-AC-EATQB"))
         assertEquals(Verdict.PASS, verdict(t, "ISO-AC-ATQB-LEN"))
@@ -431,7 +431,7 @@ class ConformanceValidationTest {
     fun aBadExtendedAtqbSfgiFails() {
         val t = Tape().apply {
             frame(false, "050010", 0, typeB = true)
-            frame(true, "5011223344000000007781C10F", 2304, typeB = true)  // SFGI 0x0F = 15, out of range
+            frame(true, "5011223344000000007781C1F0", 2304, typeB = true)  // SFGI 15, out of range
         }
         assertEquals(Verdict.FAIL, verdict(t, "ISO-AC-EATQB"))
     }
@@ -635,5 +635,207 @@ class ConformanceValidationTest {
             frame(false, "26", 90000, crc = false, short = true)
         }
         assertEquals(Verdict.NOT_OBSERVED, verdict(t, "EMV-PRESENCE"))
+    }
+
+    // ---- limits and rules checked against the EMVCo test documents ----
+
+    /** The reader selects the PPSE and the card accepts it, which makes it an EMV transaction. */
+    private fun Tape.ppse(typeB: Boolean = false) = apply {
+        frame(false, "0200A404000E325041592E5359532E444446303100", 90000, typeB = typeB)
+        frame(true, "029000", 5000, typeB = typeB)
+    }
+
+    private fun activationB(atqb: String, attrib: String = "1D112233440008" + "0100") = Tape().apply {
+        frame(false, "050008", 0, typeB = true)
+        frame(true, atqb, 3000, typeB = true)
+        frame(false, attrib, 9000, typeB = true)
+        frame(true, "00", 3000, typeB = true)
+    }
+
+    private val atqb = "501122334400000000"
+
+    @Test
+    fun frameSizeLimitsTheSideThatAnnouncedIt() {
+        // the card takes 32 bytes (FSCI 2), the reader 256 (FSDI 8)
+        val long = "00".repeat(60)
+        val card = activationWith("E080", "0572807002")
+        card.frame(false, "0200B0", 90000)
+        card.frame(true, "02$long", 5000)
+        assertEquals(Verdict.PASS, verdict(card, "ISO-FRAME-FSIZE"))
+        val reader = activationWith("E080", "0572807002")
+        reader.frame(false, "02$long", 90000)
+        reader.frame(true, "029000", 5000)
+        assertEquals(Verdict.FAIL, verdict(reader, "ISO-FRAME-FSIZE"))
+        // type B: the ATQB announces 32 bytes, the ATTRIB 256
+        val b = activationB(atqb + "002171")
+        b.frame(false, "02$long", 90000, typeB = true)
+        assertEquals(Verdict.FAIL, verdict(b, "ISO-FRAME-FSIZE"))
+        val larger = activationWith("E080", "057C807002")
+        larger.frame(false, "02" + "00".repeat(300), 90000)
+        assertEquals(Verdict.PASS, verdict(larger, "ISO-FRAME-FSIZE"))
+    }
+
+    @Test
+    fun blockNumbersAreCompared() {
+        fun exchange(vararg pcb: String) = activation().apply { pcb.forEachIndexed { i, p -> frame(i % 2 == 1, p + "9000", 9000) } }
+        assertEquals(Verdict.PASS, verdict(exchange("02", "02", "03", "03", "02", "02"), "ISO-P-BLOCKNUM"))
+        // the card answers with the other number
+        assertEquals(Verdict.FAIL, verdict(exchange("02", "03"), "ISO-P-BLOCKNUM"))
+        // the reader does not go on to the next one, or does not begin with 0
+        assertEquals(Verdict.FAIL, verdict(exchange("02", "02", "02", "02"), "ISO-P-BLOCKNUM"))
+        assertEquals(Verdict.FAIL, verdict(exchange("03", "03"), "ISO-P-BLOCKNUM"))
+        assertEquals(Verdict.NOT_OBSERVED, verdict(activation(), "ISO-P-BLOCKNUM"))
+    }
+
+    @Test
+    fun blockNumbersAfterALostBlockAreRight() {
+        val t = activation()
+        t.frame(false, "0200B0", 9000)              // the card does not get it
+        t.frame(false, "B2", 600_000)
+        t.frame(true, "A3", 3000)                   // nothing received yet
+        t.frame(false, "0200B0", 9000)              // sent once more
+        t.frame(true, "029000", 5000)
+        assertEquals(Verdict.PASS, verdict(t, "ISO-P-BLOCKNUM"))
+        assertEquals(Verdict.PASS, verdict(t, "ISO-P-RECOVERY"))
+    }
+
+    @Test
+    fun chainedBlocksNeedAnAcknowledgement() {
+        // the reader chains
+        fun reader(answer: String) = activation().apply {
+            frame(false, "1200A404", 90000)
+            frame(true, answer, 5000)
+            frame(false, "030000", 9000)
+            frame(true, "039000", 5000)
+        }
+        assertEquals(Verdict.PASS, verdict(reader("A2"), "ISO-P-CHAIN"))
+        assertEquals(Verdict.FAIL, verdict(reader("A3"), "ISO-P-CHAIN"))
+        assertEquals(Verdict.FAIL, verdict(reader("029000"), "ISO-P-CHAIN"))
+        // the card chains
+        fun card(next: String) = activation().apply {
+            frame(false, "0200B0", 90000)
+            frame(true, "120102", 5000)
+            frame(false, next, 9000)
+            frame(true, "039000", 5000)
+        }
+        assertEquals(Verdict.PASS, verdict(card("A3"), "ISO-P-CHAIN"))
+        assertEquals(Verdict.FAIL, verdict(card("0300B0"), "ISO-P-CHAIN"))
+        assertEquals(Verdict.NOT_OBSERVED, verdict(activation().ppse(), "ISO-P-CHAIN"))
+    }
+
+    @Test
+    fun presenceCheckIsNoRecovery() {
+        val t = activation().ppse()                 // the last block of the card has number 0
+        repeat(3) {
+            t.frame(false, "B3", 9000)
+            t.frame(true, "A2", 3000)
+        }
+        t.frame(false, "B3", 9000)                  // the card is gone
+        t.frame(false, "B3", 600_000)
+        for (id in listOf("ISO-P-RECOVERY", "ISO-H-RNAK")) assertEquals(Verdict.ACTIVE_ONLY, verdict(t, id), id)
+        // the number of the last block: send it once more
+        val again = activation().ppse()
+        again.frame(false, "B2", 9000)
+        again.frame(true, "029000", 3000)
+        for (id in listOf("ISO-P-RECOVERY", "ISO-H-RNAK")) assertEquals(Verdict.PASS, verdict(again, id), id)
+    }
+
+    @Test
+    fun paymentCardTimesHaveTheirOwnLimits() {
+        // FWI 7 and SFGI 8 are the most
+        val most = activationWith("E080", "0578807802").ppse()
+        assertEquals(Verdict.PASS, verdict(most, "EMV-ACT-FWI"))
+        assertEquals(Verdict.PASS, verdict(most, "EMV-ACT-SFGI"))
+        val over = activationWith("E080", "0578808902").ppse()
+        assertEquals(Verdict.FAIL, verdict(over, "EMV-ACT-FWI"))
+        assertEquals(Verdict.FAIL, verdict(over, "EMV-ACT-SFGI"))
+        // ISO/IEC 14443 allows it, and another card is not held to the limits of a payment card
+        assertEquals(Verdict.PASS, verdict(over, "ISO-ACT-ATS-FWI"))
+        assertEquals(Verdict.NOT_OBSERVED, verdict(activationWith("E080", "0578808902"), "EMV-ACT-FWI"))
+        val access = activationWith("E080", "0578777002")
+        access.frame(false, "0200A404000AA000000440000101000100", 9000)     // SELECT of an access card
+        assertEquals(Verdict.NOT_OBSERVED, verdict(access, "EMV-ACT-NOHIGHRATE"))
+    }
+
+    @Test
+    fun paymentCardOfTypeBIsJudgedToo() {
+        val good = activationB(atqb + "008171").ppse(typeB = true)
+        for (id in listOf("EMV-ACT-FWI", "EMV-ACT-NOHIGHRATE")) assertEquals(Verdict.PASS, verdict(good, id), id)
+        val bad = activationB(atqb + "7781E190").ppse(typeB = true)
+        for (id in listOf("EMV-ACT-FWI", "EMV-ACT-NOHIGHRATE", "EMV-ACT-SFGI")) assertEquals(Verdict.FAIL, verdict(bad, id), id)
+    }
+
+    @Test
+    fun waitingTimeExtensionHasAnEmvLimit() {
+        fun extended(ats: String) = activationWith("E080", ats).ppse().apply {
+            frame(false, "0300B0", 9000)
+            frame(true, "F202", 5000)
+            frame(false, "F202", 9000)
+            frame(true, "039000", 5000)
+        }
+        assertEquals(Verdict.PASS, verdict(extended("0578806002"), "EMV-T-FWT"))     // FWI 6, twice
+        assertEquals(Verdict.FAIL, verdict(extended("0578807002"), "EMV-T-FWT"))     // FWI 7, twice
+    }
+
+    @Test
+    fun largeFrameSizeCodesAreValid() {
+        assertEquals(Verdict.PASS, verdict(activationWith("E080", "057C807002"), "ISO-ACT-ATS-FSCI"))
+        assertEquals(Verdict.PASS, verdict(activationWith("E0C0", "0578807002"), "ISO-ACT-RATS"))
+        assertEquals(Verdict.PASS, verdict(activationB(atqb + "00C171"), "ISO-AC-ATQB-FSCI"))
+    }
+
+    @Test
+    fun attribFrameSizeIsNotItsBitRate() {
+        // 848 kbit/s both ways, 256 bytes
+        assertEquals(Verdict.PASS, verdict(activationB(atqb + "008171", "1D1122334400F80100"), "ISO-AC-ATTRIB-PARAM"))
+        assertEquals(Verdict.FAIL, verdict(activationB(atqb + "008171", "1D11223344000F0100"), "ISO-AC-ATTRIB-PARAM"))
+    }
+
+    @Test
+    fun atqaContentIsChecked() {
+        fun atqa(hex: String) = Tape().apply {
+            frame(false, "52", 0, crc = false, short = true)
+            frame(true, hex, 1236, crc = false)
+            frame(false, "9320", 2800, crc = false)
+            frame(true, "1122334444", 1172, crc = false)
+            frame(false, "93701122334444", 2900)
+            frame(true, "20", 1172)
+        }
+        assertEquals(Verdict.PASS, verdict(atqa("0403"), "ISO-AC-ATQA"))
+        // a reserved UID size, no or two bits for the anticollision, something in the reserved half
+        for (h in listOf("C400", "0000", "0C00", "0410")) assertEquals(Verdict.FAIL, verdict(atqa(h), "ISO-AC-ATQA"), h)
+        assertEquals(Verdict.FAIL, verdict(atqa("C400"), "ISO-AC-UIDSIZE"))
+        // the ATQA of two cards at once is a mix
+        assertEquals(Verdict.PASS, verdict(collisionResolved(), "ISO-AC-ATQA"))
+        assertEquals(Verdict.NOT_OBSERVED, verdict(collisionResolved(), "ISO-AC-UIDSIZE"))
+    }
+
+    @Test
+    fun pollsWithoutAnAnswerCount() {
+        val t = Tape().apply {
+            frame(false, "52", 0, crc = false, short = true)
+            frame(false, "050008", 90000, typeB = true)
+        }
+        assertEquals(Verdict.PASS, verdict(t, "EMV-POLL-AB"))
+        assertEquals(Verdict.PASS, verdict(t, "EMV-POLL-SEQ"))
+        // type A had no answer, type B had one, then a type A card came
+        t.frame(true, atqb + "008171", 3000, typeB = true)
+        t.frame(false, "52", 90000, crc = false, short = true)
+        t.frame(true, "0400", 1236, crc = false)
+        assertEquals(Verdict.PASS, verdict(t, "EMV-POLL-ORDER"))
+        assertEquals(Verdict.NOT_OBSERVED, verdict(activation(), "EMV-POLL-AB"))
+    }
+
+    @Test
+    fun suspendOfTheFieldIsAllowedWhilePolling() {
+        val fields = listOf(FieldChange(0, true, 1000), FieldChange(900_000, false, 0), FieldChange(900_000 + 12 * 13560, true, 1000))
+        val polling = Tape().apply {
+            frame(false, "52", 100_000, crc = false, short = true)
+            frame(false, "050008", 90000, typeB = true)
+            frame(false, "52", 1_000_000, crc = false, short = true)
+        }
+        assertEquals(Verdict.PASS, verdictF(polling, fields, "EMV-F-OFF"))
+        // after a card 12 ms are too long for a reset and too short for a power-off
+        assertEquals(Verdict.FAIL, verdictF(fieldDropAndRecover(), fields, "EMV-F-OFF"))
     }
 }
