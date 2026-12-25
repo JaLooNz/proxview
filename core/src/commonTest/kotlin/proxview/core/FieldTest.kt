@@ -107,7 +107,8 @@ class FieldTest {
         assertEquals(listOf(false, false), met(40))
         assertEquals(listOf(true, true), met(51))
         assertEquals(listOf(true, true), met(100))
-        assertEquals(listOf(true, false), met(120))         // too long for a reset, too short for a power-off
+        assertEquals(listOf(true, true), met(120))          // too long for a reset, but no card was there: a suspend
+        assertEquals("field off, suspend", off(12 * ms).limits[1].rule)
         assertEquals(listOf(true, true), met(150))
         assertEquals("field off, power-off", off(20 * ms).limits[1].rule)
         assertEquals(100 * ms, off(ms).limits[0].after)

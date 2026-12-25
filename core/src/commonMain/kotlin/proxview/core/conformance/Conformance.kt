@@ -39,7 +39,8 @@ class TestResult(
 )
 
 /** My id to (who is under test, the official reference). What a capture shows of the EMVCo PICC Digital (CAxxx/CBxxx/
- * CCxxx), the reader-side checks, and the underlying ISO/IEC 14443 clauses. References are to the standards, not copied. */
+ * CCxxx), the reader-side checks, and the underlying ISO/IEC 14443 clauses. References are to the standards, not copied.
+ * The name of the EMVCo document is given, as PICC Digital and PICC Analogue use some of the same ids. */
 private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     // bit coding and framing
     "ISO-FRAME-CRC" to (Actor.BOTH to "ISO/IEC 14443-3 CRC_A/CRC_B"),
@@ -48,21 +49,21 @@ private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     "ISO-FRAME-PAR" to (Actor.BOTH to "ISO/IEC 14443-3 §6.1.3 parity"),
     "ISO-FRAME-SHORT" to (Actor.PCD to "ISO/IEC 14443-3 §6.1.1 short frame"),
     "ISO-FRAME-ERR" to (Actor.PICC to "ISO/IEC 14443-3 error handling"),
-    "ISO-FRAME-FSIZE" to (Actor.BOTH to "ISO/IEC 14443-4 §5.1 FSD/FSC"),
-    // anticollision and initialization (card answers = PICC; CAxxx)
-    "ISO-AC-ATQA" to (Actor.PICC to "ISO/IEC 14443-3 §6.3.2 ATQA; CA001"),
-    "ISO-AC-BCC" to (Actor.PICC to "ISO/IEC 14443-3 §6.5.2 BCC; CA116"),
-    "ISO-AC-CASCADE" to (Actor.PICC to "ISO/IEC 14443-3 §6.5.4 cascade; CA116"),
-    "ISO-AC-UIDSIZE" to (Actor.PICC to "ISO/IEC 14443-3 §6.3.2 UID size; CA001-CA003"),
+    "ISO-FRAME-FSIZE" to (Actor.BOTH to "ISO/IEC 14443-4 §5.1 FSD/FSC; PICC Digital CC110, CC120"),
+    // anticollision and initialization (card answers = PICC)
+    "ISO-AC-ATQA" to (Actor.PICC to "ISO/IEC 14443-3 §6.3.2 ATQA; PICC Digital CA001-CA003"),
+    "ISO-AC-BCC" to (Actor.PICC to "ISO/IEC 14443-3 §6.5.2 BCC; PICC Digital CA001-CA003"),
+    "ISO-AC-CASCADE" to (Actor.PICC to "ISO/IEC 14443-3 §6.5.4 cascade; PICC Digital CA002, CA003, CA117, CA118"),
+    "ISO-AC-UIDSIZE" to (Actor.PICC to "ISO/IEC 14443-3 §6.3.2 UID size; PICC Digital CA001-CA003"),
     "ISO-AC-CT" to (Actor.PICC to "ISO/IEC 14443-3 §6.5.4 cascade tag"),
     "ISO-AC-UID0" to (Actor.PICC to "ISO/IEC 14443-3 §6.5.4 UID0"),
     "ISO-AC-NVB" to (Actor.PCD to "ISO/IEC 14443-3 §6.5.3 NVB"),
-    "ISO-AC-REQB" to (Actor.PCD to "ISO/IEC 14443-3 §7.7 REQB/WUPB; CB001"),
-    "ISO-AC-SAK-L4" to (Actor.PICC to "ISO/IEC 14443-3 §6.5.3 SAK; CA116"),
-    "ISO-AC-ATQB" to (Actor.PICC to "ISO/IEC 14443-3 §7.9 ATQB; CB001"),
-    "ISO-AC-ATQB-LEN" to (Actor.PICC to "ISO/IEC 14443-3 §7.9 ATQB; CB001"),
-    "ISO-AC-ATQB-FSCI" to (Actor.PICC to "ISO/IEC 14443-3 §7.9.4 max frame size; CB001"),
-    "ISO-AC-EATQB" to (Actor.PICC to "ISO/IEC 14443-3 §7.9 extended ATQB; CB001"),
+    "ISO-AC-REQB" to (Actor.PCD to "ISO/IEC 14443-3 §7.7 REQB/WUPB"),
+    "ISO-AC-SAK-L4" to (Actor.PICC to "ISO/IEC 14443-3 §6.5.3 SAK; PICC Digital CA001-CA003"),
+    "ISO-AC-ATQB" to (Actor.PICC to "ISO/IEC 14443-3 §7.9 ATQB; PICC Digital CB001"),
+    "ISO-AC-ATQB-LEN" to (Actor.PICC to "ISO/IEC 14443-3 §7.9 ATQB; PICC Digital CB001"),
+    "ISO-AC-ATQB-FSCI" to (Actor.PICC to "ISO/IEC 14443-3 §7.9.4 max frame size; PICC Digital CB001"),
+    "ISO-AC-EATQB" to (Actor.PICC to "ISO/IEC 14443-3 §7.9 extended ATQB; PICC Digital CB015"),
     "FELICA-FRAME-LEN" to (Actor.BOTH to "JIS X 6319-4 frame format (LEN byte)"),
     "FELICA-FRAME-CRC" to (Actor.BOTH to "JIS X 6319-4 CRC-16"),
     "FELICA-POLL" to (Actor.PCD to "JIS X 6319-4 Polling command"),
@@ -78,56 +79,56 @@ private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     "FELICA-READ" to (Actor.BOTH to "JIS X 6319-4 Read Without Encryption"),
     "FELICA-WRITE" to (Actor.BOTH to "JIS X 6319-4 Write Without Encryption"),
     "FELICA-STATUS" to (Actor.PICC to "JIS X 6319-4 status flags (SF1, SF2)"),
-    "ISO-AC-ATTRIB" to (Actor.PCD to "ISO/IEC 14443-3 §7.10 ATTRIB; CB116"),
-    "ISO-AC-ATTRIB-PARAM" to (Actor.PCD to "ISO/IEC 14443-3 §7.10 ATTRIB; CB116"),
+    "ISO-AC-ATTRIB" to (Actor.PCD to "ISO/IEC 14443-3 §7.10 ATTRIB"),
+    "ISO-AC-ATTRIB-PARAM" to (Actor.PCD to "ISO/IEC 14443-3 §7.10 ATTRIB"),
     // activation to part 4
-    "ISO-ACT-ATS" to (Actor.PICC to "ISO/IEC 14443-4 §5.2 ATS; CA120"),
-    "ISO-ACT-ATS-TL" to (Actor.PICC to "ISO/IEC 14443-4 §5.2.1 TL; CA120"),
-    "ISO-ACT-ATS-FSCI" to (Actor.PICC to "ISO/IEC 14443-4 §5.2.3 FSCI; CA120"),
-    "ISO-ACT-ATS-FWI" to (Actor.PICC to "ISO/IEC 14443-4 §5.2.5 FWI; CA120"),
-    "ISO-ACT-ATS-TC" to (Actor.PICC to "ISO/IEC 14443-4 §5.2.6 TC(1); CA120"),
-    "ISO-ACT-RATS" to (Actor.PCD to "ISO/IEC 14443-4 §5.1 RATS; CA120"),
+    "ISO-ACT-ATS" to (Actor.PICC to "ISO/IEC 14443-4 §5.2 ATS; PICC Digital CA001-CA003"),
+    "ISO-ACT-ATS-TL" to (Actor.PICC to "ISO/IEC 14443-4 §5.2.1 TL; PICC Digital CA001-CA003"),
+    "ISO-ACT-ATS-FSCI" to (Actor.PICC to "ISO/IEC 14443-4 §5.2.3 FSCI; PICC Digital CA001-CA003"),
+    "ISO-ACT-ATS-FWI" to (Actor.PICC to "ISO/IEC 14443-4 §5.2.5 FWI; PICC Digital CA001-CA003"),
+    "ISO-ACT-ATS-TC" to (Actor.PICC to "ISO/IEC 14443-4 §5.2.6 TC(1); PICC Digital CA001-CA003"),
+    "ISO-ACT-RATS" to (Actor.PCD to "ISO/IEC 14443-4 §5.1 RATS"),
     "ISO-ACT-PPS" to (Actor.BOTH to "ISO/IEC 14443-4 §5.3 PPS"),
-    // half-duplex block protocol (CCxxx)
-    "ISO-P-PCB" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1 PCB; CC001"),
-    "ISO-P-BLOCKNUM" to (Actor.BOTH to "ISO/IEC 14443-4 §7.5.3 block number; CC001"),
-    "ISO-P-FORMED" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1 block format; CC001"),
-    "ISO-P-CID" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1.1 CID; CC001"),
-    "ISO-P-CID-VALUE" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1.1 CID; CC001"),
-    "ISO-P-NAD" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1.2 NAD; CC001"),
-    "ISO-P-WTX" to (Actor.PICC to "ISO/IEC 14443-4 §7.3 S(WTX); CC001"),
-    "ISO-P-WTX-RANGE" to (Actor.PICC to "ISO/IEC 14443-4 §7.3 WTXM; CC001"),
-    "ISO-P-CHAIN" to (Actor.BOTH to "ISO/IEC 14443-4 §7.5.2 chaining; CC110"),
-    "ISO-P-DESELECT" to (Actor.PICC to "ISO/IEC 14443-4 §8 DESELECT; CC233"),
-    "ISO-P-ACT-ONCE" to (Actor.PCD to "ISO/IEC 14443-4 §5 activation; CC241"),
+    // half-duplex block protocol
+    "ISO-P-PCB" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1 PCB; PICC Digital CA001, CB001"),
+    "ISO-P-BLOCKNUM" to (Actor.BOTH to "ISO/IEC 14443-4 §7.5.3 block number; PICC Digital CA001, CB001"),
+    "ISO-P-FORMED" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1 block format; PICC Digital CA001, CB001"),
+    "ISO-P-CID" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1.1 CID; PICC Digital 2.3, CA120"),
+    "ISO-P-CID-VALUE" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1.1 CID; PICC Digital 2.3, CA120"),
+    "ISO-P-NAD" to (Actor.BOTH to "ISO/IEC 14443-4 §7.1.2 NAD; PICC Digital 2.3"),
+    "ISO-P-WTX" to (Actor.PICC to "ISO/IEC 14443-4 §7.3 S(WTX); PICC Digital CA001, CB001"),
+    "ISO-P-WTX-RANGE" to (Actor.PICC to "ISO/IEC 14443-4 §7.3 WTXM; PICC Digital CA001, CB001"),
+    "ISO-P-CHAIN" to (Actor.BOTH to "ISO/IEC 14443-4 §7.5.2 chaining; PICC Digital CC110, CC120"),
+    "ISO-P-DESELECT" to (Actor.PICC to "ISO/IEC 14443-4 §8 DESELECT; PICC Digital CA010, CB010"),
+    "ISO-P-ACT-ONCE" to (Actor.PCD to "ISO/IEC 14443-4 §5 activation"),
     // frame waiting and guard times
-    "ISO-T-FDT-A" to (Actor.PICC to "ISO/IEC 14443-3 §6.2.1.1 FDT; CA001"),
-    "ISO-T-FWT" to (Actor.PICC to "ISO/IEC 14443-4 §7.2 FWT; CA001"),
-    "ISO-T-SFGT" to (Actor.PCD to "ISO/IEC 14443-4 §5.2.5 SFGT; CA010"),
-    "ISO-T-FDT-R" to (Actor.PCD to "ISO/IEC 14443-3 §6.2.1.2 FDT PCD; CA010"),
-    "ISO-T-FWTEXT" to (Actor.PCD to "ISO/IEC 14443-4 §7.3 WTX; CC001"),
-    "ISO-T-MIN" to (Actor.PICC to "ISO/IEC 14443-3 §6.2.1.1 min FDT; CA010"),
-    "ISO-ACT-PARITY-ERR" to (Actor.PICC to "ISO/IEC 14443-3 error handling; CA204"),
-    "ISO-P-RECOVERY" to (Actor.PCD to "ISO/IEC 14443-4 §7.5.5 recovery; CC206"),
-    "ISO-P-TIMEOUT" to (Actor.PCD to "ISO/IEC 14443-4 §7.2 timeout; CC206"),
+    "ISO-T-FDT-A" to (Actor.PICC to "ISO/IEC 14443-3 §6.2.1.1 FDT; PICC Digital CA001"),
+    "ISO-T-FWT" to (Actor.PICC to "ISO/IEC 14443-4 §7.2 FWT; PICC Digital CA001, CB001"),
+    "ISO-T-SFGT" to (Actor.PCD to "ISO/IEC 14443-4 §5.2.5 SFGT"),
+    "ISO-T-FDT-R" to (Actor.PCD to "ISO/IEC 14443-3 §6.2.1.2 FDT PCD"),
+    "ISO-T-FWTEXT" to (Actor.PCD to "ISO/IEC 14443-4 §7.3 WTX"),
+    "ISO-T-MIN" to (Actor.PICC to "ISO/IEC 14443-3 §6.2.1.1 min FDT"),
+    "ISO-ACT-PARITY-ERR" to (Actor.PICC to "ISO/IEC 14443-3 error handling; PICC Digital CA206-CA208, CA216-CA218, CC206"),
+    "ISO-P-RECOVERY" to (Actor.PCD to "ISO/IEC 14443-4 §7.5.5 recovery"),
+    "ISO-P-TIMEOUT" to (Actor.PCD to "ISO/IEC 14443-4 §7.2 timeout"),
     // EMVCo polling / activation / timing / transaction (reader drives = PCD; card answers = PICC)
-    "EMV-POLL-SEQ" to (Actor.PCD to "EMV CL Book D polling; CC001"),
+    "EMV-POLL-SEQ" to (Actor.PCD to "EMV CL Book D polling"),
     "EMV-POLL-GT" to (Actor.PCD to "EMV CL Book D polling guard time"),
-    "EMV-POLL-AB" to (Actor.PCD to "EMV CL Book D polling; CC001"),
-    "EMV-PRESENCE" to (Actor.PCD to "EMV CL Book D card presence; CC001"),
-    "EMV-POLL-ORDER" to (Actor.PCD to "EMV CL Book D polling order"),
+    "EMV-POLL-AB" to (Actor.PCD to "EMV CL Book D polling; PCD Analogue TAB115"),
+    "EMV-PRESENCE" to (Actor.PCD to "EMV CL Book D card presence"),
+    "EMV-POLL-ORDER" to (Actor.PCD to "EMV CL Book D polling order; PCD Analogue TAB115"),
     "EMV-ACT-L4" to (Actor.PCD to "EMV CL Book D activation"),
     "EMV-ACT-PPS" to (Actor.PCD to "EMV CL Book D bit rate 106"),
-    "EMV-ACT-NOHIGHRATE" to (Actor.PICC to "EMV CL Book D bit rate 106; CA120"),
-    "EMV-ACT-FWI" to (Actor.PICC to "EMV CL Book D FWI; CA120"),
-    "EMV-ACT-SFGI" to (Actor.PICC to "EMV CL Book D SFGI; CA120"),
-    "EMV-T-FWT" to (Actor.PICC to "EMV CL Book D FWT"),
-    "EMV-T-FDTA" to (Actor.PICC to "EMV CL Book D FDT; CA001"),
+    "EMV-ACT-NOHIGHRATE" to (Actor.PICC to "EMV CL Book D bit rate 106; PICC Digital CA001, CB001"),
+    "EMV-ACT-FWI" to (Actor.PICC to "EMV CL Book D FWI; PICC Digital CA001, CB001"),
+    "EMV-ACT-SFGI" to (Actor.PICC to "EMV CL Book D SFGI; PICC Digital CA001, CB015"),
+    "EMV-T-FWT" to (Actor.PICC to "EMV CL Book D FWT; PICC Digital CA001, CB001"),
+    "EMV-T-FDTA" to (Actor.PICC to "EMV CL Book D FDT; PICC Digital CA001"),
     "EMV-T-PGT" to (Actor.PCD to "EMV CL Book D guard time"),
     "EMV-T-RDT" to (Actor.PCD to "EMV CL Book D reader delay"),
     "EMV-T-WTX" to (Actor.PCD to "EMV CL Book D WTX"),
-    "EMV-F-RESET" to (Actor.PCD to "EMV CL Book D field reset"),
-    "EMV-F-OFF" to (Actor.PCD to "EMV CL Book D field off"),
+    "EMV-F-RESET" to (Actor.PCD to "EMV CL Book D field reset; PCD Analogue TAB113"),
+    "EMV-F-OFF" to (Actor.PCD to "EMV CL Book D field off; PCD Analogue TAB114, TAB116"),
     "EMV-F-FIRST" to (Actor.PCD to "EMV CL Book D field on"),
     "EMV-TX-DECISION" to (Actor.PICC to "EMV CL Book C cryptogram"),
     "EMV-TX-REMOVAL" to (Actor.PCD to "EMV CL Book D removal"),
@@ -141,7 +142,7 @@ private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     "EMV-TX-GPO-OK" to (Actor.PICC to "EMV CL Book C GPO 9000"),
     "EMV-TX-AIP" to (Actor.PICC to "EMV CL Book C AIP/AFL in the GPO response"),
     "EMV-RF-RESET" to (Actor.PCD to "EMV CL Book D RF reset"),
-    "EMV-ACT-COLL" to (Actor.PCD to "EMV CL Book D collision; CC001"),
+    "EMV-ACT-COLL" to (Actor.PCD to "EMV CL Book D collision"),
     "ISO-H-PARITY" to (Actor.PCD to "ISO/IEC 10373-6 H.2.10 parity"),
     "ISO-H-ANTICOLL" to (Actor.PCD to "ISO/IEC 10373-6 H.2.4 anticollision loop"),
     "ISO-H-WTX-GRANT" to (Actor.PCD to "ISO/IEC 10373-6 H.4.3 WTX reaction"),
@@ -164,12 +165,23 @@ object Conformance {
     fun summary(results: List<TestResult>): Map<Verdict, Int> =
         Verdict.entries.associateWith { v -> results.count { it.verdict == v } }
 
+    private val POLLS_ALL = setOf("REQA", "WUPA", "REQB", "WUPB")
+    /** Who issued the AIDs of payment cards. Access cards have an AID that begins with A000000 too */
+    private val PAYMENT_RIDS = listOf("A000000003", "A000000004", "A000000025", "A000000065", "A000000152", "A000000277", "A000000324", "A000000333")
+    /** Of FSCI, FSDI and the ATQB: 4096 bytes. The ones above are reserved */
+    private const val MAX_SIZE_CODE = 12
+    /** The longest waiting time of a payment card, FWI = 7, with an extension too */
+    private const val EMV_FWT_MAX = 4096L shl 7
+
     private class Evaluation(val model: CaptureModel) {
         val frames = model.rows.filterIsInstance<Row.FrameRow>().map { it.frame }
         val reader = frames.filter { !it.response }
         val card = frames.filter { it.response }
         val names = frames.map { it.name }.toSet()
-        val typesSeen = frames.map { it.type }.toSet()
+
+        /** Polling commands without an answer: the rows only count them, the timeline has each */
+        val unanswered = model.frameBars.filter { b -> !b.response && b.label in POLLS_ALL && reader.none { it.start == b.start } }
+        val pollTypes = (reader.filter { it.name in POLLS_ALL }.map { it.type } + unanswered.map { it.type }).toSet()
 
         // every timing window of the capture, from the frames and the field times
         val windows: List<TimingWindow> =
@@ -188,10 +200,10 @@ object Conformance {
 
         // ---- a rule's windows, pass only if there are some and all are met ----
         private fun MutableList<TestResult>.rule(
-            id: String, suite: Suite, group: String, title: String, standard: Standard, rule: String,
+            id: String, suite: Suite, group: String, title: String, standard: Standard, vararg rules: String,
             activeOnlyIfNone: Boolean = false,
         ) {
-            val mine = windows.filter { it.standard == standard && it.rule == rule }
+            val mine = windows.filter { it.standard == standard && it.rule in rules }
             val verdict = when {
                 mine.isEmpty() -> if (activeOnlyIfNone) Verdict.ACTIVE_ONLY else Verdict.NOT_OBSERVED
                 mine.all { it.met } -> Verdict.PASS
@@ -262,7 +274,7 @@ object Conformance {
         private fun MutableList<TestResult>.isoAnticollisionA(g: String) {
             val atqa = card.filter { it.name == "ATQA" }
             check("ISO-AC-ATQA", Suite.ISO, g, "ATQA is two bytes with a valid UID-size field",
-                if (atqa.isEmpty()) Verdict.NOT_OBSERVED else if (atqa.all { it.data.size == 2 }) Verdict.PASS else Verdict.FAIL,
+                if (atqa.isEmpty()) Verdict.NOT_OBSERVED else if (atqa.all { atqaValid(it.data) }) Verdict.PASS else Verdict.FAIL,
                 if (atqa.isEmpty()) "no type A card answered a poll" else "${atqa.size} ATQA")
             // BCC of the anticollision answer
             val acr = card.filter { it.name == "ANTICOLLISION response" && it.data.size == 5 }
@@ -333,16 +345,16 @@ object Conformance {
                 if (desel.isEmpty()) Verdict.NOT_OBSERVED else if (desel.any { it.response }) Verdict.PASS else Verdict.NOT_OBSERVED,
                 if (desel.isEmpty()) "no DESELECT" else "${desel.size} DESELECT frames")
             check("ISO-P-CHAIN", Suite.ISO, g, "Chaining both ways, with correct block numbers",
-                if (names.contains("I-block")) chainingVerdict() else Verdict.NOT_OBSERVED, chainingDetail())
+                chainingVerdict(), chainingDetail())
         }
 
         // ================= EMVCo Contactless Level 1 digital =================
         private fun MutableList<TestResult>.emv() {
             val g1 = "Polling"
-            val polls = reader.count { it.name in setOf("REQA", "WUPA", "REQB", "WUPB") }
-            check("EMV-POLL-SEQ", Suite.EMV, g1, "Reader polls for type A and type B",
+            val polls = reader.count { it.name in POLLS_ALL } + unanswered.size
+            check("EMV-POLL-SEQ", Suite.EMV, g1, "Reader sends polling commands",
                 if (polls == 0) Verdict.NOT_OBSERVED else Verdict.PASS,
-                if (polls == 0) "no polling seen" else "$polls polling commands, types ${typeLetters()}")
+                if (polls == 0) "no polling seen" else "$polls polling commands, types ${pollTypes.map { it.letter }.sorted().joinToString("")}")
             rule("EMV-POLL-GT", Suite.EMV, g1, "Guard time before a poll", Standard.EMV, "guard time before a poll")
             check("EMV-POLL-ORDER", Suite.EMV, g1, "Reader polls type A before type B",
                 pollOrderVerdict(), pollOrderDetail())
@@ -361,7 +373,10 @@ object Conformance {
                 if (model.rateChanges.isEmpty()) "no rate change" else "${model.rateChanges.size} rate change(s); L1 wants 106 kbit/s")
 
             val g3 = "Timing"
-            rule("EMV-T-FWT", Suite.EMV, g3, "Card answers within the frame waiting time", Standard.EMV, "card answers")
+            val tooLong = if (emvContext()) wtxOverEmvLimit() else 0
+            if (tooLong == 0) rule("EMV-T-FWT", Suite.EMV, g3, "Card answers within the frame waiting time", Standard.EMV, "card answers")
+            else check("EMV-T-FWT", Suite.EMV, g3, "Card answers within the frame waiting time", Verdict.FAIL,
+                "$tooLong S(WTX) of the card ask(s) for more than the longest waiting time of a payment card")
             rule("EMV-T-FDTA", Suite.EMV, g3, "Type A frame delay, card to reader (n = 9)", Standard.EMV, "card answers, n = 9")
             rule("EMV-T-PGT", Suite.EMV, g3, "Reader frame delay after the card (start-up guard time)", Standard.EMV, "reader goes on, start-up guard time")
             rule("EMV-T-RDT", Suite.EMV, g3, "Reader frame delay, reader to card", Standard.EMV, "reader goes on")
@@ -369,7 +384,7 @@ object Conformance {
 
             val g4 = "Field and removal"
             rule("EMV-F-RESET", Suite.EMV, g4, "Field reset time between card sessions", Standard.EMV, "field off, reset")
-            rule("EMV-F-OFF", Suite.EMV, g4, "Field power-off time", Standard.EMV, "field off, power-off")
+            rule("EMV-F-OFF", Suite.EMV, g4, "Field power-off or suspend time", Standard.EMV, "field off, power-off", "field off, suspend")
             rule("EMV-F-FIRST", Suite.EMV, g4, "First command after the field comes on", Standard.EMV, "first command after the field came")
 
             val g5 = "Transaction"
@@ -396,9 +411,9 @@ object Conformance {
             // one card uses SEL 93/95/97 per level; distinct bytes give the depth even across repeated activations
             val levels = reader.filter { it.name == "SELECT" }.map { it.data.u8(0) }.distinct().size
             check("ISO-AC-UIDSIZE", Suite.ISO, g2, "ATQA UID-size field matches the number of cascade levels",
-                if (atqa == null || levels == 0) Verdict.NOT_OBSERVED
-                else if ((atqa.data.u8(0) ushr 6) + 1 == levels || atqa.data.u8(0) ushr 6 == 3) Verdict.PASS else Verdict.FAIL,
-                if (atqa == null) "no ATQA" else "field ${atqa.data.u8(0) ushr 6}, $levels level(s)")
+                if (atqa == null || levels == 0 || collisionsResolved() > 0) Verdict.NOT_OBSERVED
+                else if ((atqa.data.u8(0) ushr 6) + 1 == levels) Verdict.PASS else Verdict.FAIL,
+                if (atqa == null) "no ATQA" else if (collisionsResolved() > 0) "several cards answered at once, their ATQA cannot be told apart" else "field ${atqa.data.u8(0) ushr 6}, $levels level(s)")
             // the cascade tag 0x88 marks "more UID follows"; it belongs only before a deeper level
             check("ISO-AC-CT", Suite.ISO, g2, "Cascade tag only where another UID level follows",
                 cascadeTagVerdict(), cascadeTagDetail())
@@ -416,20 +431,20 @@ object Conformance {
             // extended ATQB: a fourth protocol-info byte (index 12) carries the start-up guard time (SFGI)
             val eatqb = card.firstOrNull { it.name == "ATQB" && it.data.size >= 15 }
             check("ISO-AC-EATQB", Suite.ISO, g2, "Extended ATQB start-up guard time (SFGI) is 0 to 14",
-                if (eatqb == null) Verdict.NOT_OBSERVED else if (eatqb.data.u8(12) and 0x0F <= 14) Verdict.PASS else Verdict.FAIL,
-                if (eatqb == null) "no extended ATQB" else "SFGI ${eatqb.data.u8(12) and 0x0F}")
+                if (eatqb == null) Verdict.NOT_OBSERVED else if (eatqb.data.u8(12) ushr 4 <= 14) Verdict.PASS else Verdict.FAIL,
+                if (eatqb == null) "no extended ATQB" else "SFGI ${eatqb.data.u8(12) ushr 4}")
 
             // RATS and ATS fields
             val rats = reader.firstOrNull { it.name == "RATS" }
             check("ISO-ACT-RATS", Suite.ISO, g2, "RATS frame size (FSDI) and card number (CID) are valid",
-                if (rats == null) Verdict.NOT_OBSERVED else if (rats.data.size >= 2 && rats.data.u8(1) ushr 4 <= 8 && rats.data.u8(1) and 0x0F <= 14) Verdict.PASS else Verdict.FAIL,
+                if (rats == null) Verdict.NOT_OBSERVED else if (rats.data.size >= 2 && rats.data.u8(1) ushr 4 <= MAX_SIZE_CODE && rats.data.u8(1) and 0x0F <= 14) Verdict.PASS else Verdict.FAIL,
                 if (rats == null) "no RATS" else "FSDI ${rats.data.u8(1) ushr 4}, CID ${rats.data.u8(1) and 0x0F}")
             val ats = card.firstOrNull { it.name == "ATS" }
             check("ISO-ACT-ATS-TL", Suite.ISO, g2, "ATS length byte (TL) matches the frame",
                 if (ats == null) Verdict.NOT_OBSERVED else if (ats.data.u8(0) == ats.data.size - 2) Verdict.PASS else Verdict.FAIL,
                 if (ats == null) "no ATS" else "TL ${ats.data.u8(0)}, frame ${ats.data.size - 2}")
-            check("ISO-ACT-ATS-FSCI", Suite.ISO, g2, "ATS frame size (FSCI) is 0 to 8",
-                if (ats == null || ats.data.size < 2) Verdict.NOT_OBSERVED else if (ats.data.u8(1) and 0x0F <= 8) Verdict.PASS else Verdict.FAIL,
+            check("ISO-ACT-ATS-FSCI", Suite.ISO, g2, "ATS frame size (FSCI) is 0 to 12",
+                if (ats == null || ats.data.size < 2) Verdict.NOT_OBSERVED else if (ats.data.u8(1) and 0x0F <= MAX_SIZE_CODE) Verdict.PASS else Verdict.FAIL,
                 if (ats == null) "no ATS" else "FSCI ${ats.data.u8(1) and 0x0F}")
             check("ISO-ACT-ATS-FWI", Suite.ISO, g2, "ATS frame waiting time (FWI) is 0 to 14",
                 atsFwi()?.let { if (it <= 14) Verdict.PASS else Verdict.FAIL } ?: Verdict.NOT_OBSERVED,
@@ -473,10 +488,10 @@ object Conformance {
             // the cascade tag must not stand in for a real first UID byte of a single-size UID
             check("ISO-AC-UID0", Suite.ISO, g2, "First UID byte is not the cascade tag on a single-size UID",
                 uid0Verdict(), uid0Detail())
-            // ATQB maximum frame size code is 0 to 9
+            // ATQB maximum frame size code is 0 to 12
             val atqbF = card.firstOrNull { it.name == "ATQB" }
-            check("ISO-AC-ATQB-FSCI", Suite.ISO, g2, "ATQB maximum frame size code is 0 to 9",
-                if (atqbF == null || atqbF.data.size < 11) Verdict.NOT_OBSERVED else if (atqbF.data.u8(10) ushr 4 <= 9) Verdict.PASS else Verdict.FAIL,
+            check("ISO-AC-ATQB-FSCI", Suite.ISO, g2, "ATQB maximum frame size code is 0 to 12",
+                if (atqbF == null || atqbF.data.size < 11) Verdict.NOT_OBSERVED else if (atqbF.data.u8(10) ushr 4 <= MAX_SIZE_CODE) Verdict.PASS else Verdict.FAIL,
                 if (atqbF == null || atqbF.data.size < 11) "no ATQB" else "code ${atqbF.data.u8(10) ushr 4}")
 
             // every block that carries a CID must carry the one the reader assigned
@@ -489,10 +504,10 @@ object Conformance {
             check("ISO-ACT-PARITY-ERR", Suite.ISO, g5, "Reaction to a frame with a wrong parity bit",
                 if (parStim == 0) Verdict.ACTIVE_ONLY else if (parAns == 0) Verdict.PASS else Verdict.FAIL,
                 if (parStim == 0) "no parity-error frame in the capture; drive one" else if (parAns == 0) "$parStim parity-error frame(s), the card stayed silent" else "the card answered $parAns of $parStim")
-            val rnak = reader.count { it.name == "R(NAK)" }
+            val (rnak, presence) = nakUse()
             check("ISO-P-RECOVERY", Suite.ISO, g5, "Error recovery with R(NAK) after a lost block",
                 if (rnak == 0) Verdict.ACTIVE_ONLY else Verdict.PASS,
-                if (rnak == 0) "no recovery in the capture; drive a lost block" else "$rnak R(NAK) recovery frame(s)")
+                if (rnak == 0) "no recovery in the capture${presenceNote(presence)}; drive a lost block" else "$rnak R(NAK) recovery frame(s)")
             check("ISO-P-TIMEOUT", Suite.ISO, g5, "Behaviour when the waiting time runs out",
                 if (readerTimedOut()) Verdict.PASS else Verdict.ACTIVE_ONLY,
                 if (readerTimedOut()) "reader continued after an unanswered command" else "no unanswered command; the tester must withhold the answer")
@@ -543,12 +558,17 @@ object Conformance {
             val g2 = "Activation"
             // EMV keeps the default rate: ATS must not offer a higher bit rate (TA(1) absent or 0)
             val ats = card.firstOrNull { it.name == "ATS" }
+            val atqb = card.firstOrNull { it.name == "ATQB" && it.data.size >= 14 }
+            val rates = if (ats != null) atsTa1() else atqb?.data?.u8(9)
             check("EMV-ACT-NOHIGHRATE", Suite.EMV, g2, "Card does not offer a higher bit rate (stays 106 kbit/s)",
-                if (ats == null || !emvContext()) Verdict.NOT_OBSERVED else if (atsTa1().let { it == null || it and 0x77 == 0 }) Verdict.PASS else Verdict.FAIL,
-                if (!emvContext()) "not an EMV transaction" else if (ats == null) "no ATS" else atsTa1()?.let { "TA(1) ${byteHex(it)}" } ?: "no TA(1), default rate")
-            check("EMV-ACT-FWI", Suite.EMV, g2, "Frame waiting time (FWI) within the contactless maximum (14)",
-                atsFwi()?.let { if (it <= 14) Verdict.PASS else Verdict.FAIL } ?: Verdict.NOT_OBSERVED,
-                atsFwi()?.let { "FWI $it" } ?: "no ATS with TB(1)")
+                if ((ats == null && atqb == null) || !emvContext()) Verdict.NOT_OBSERVED else if (rates == null || rates and 0x77 == 0) Verdict.PASS else Verdict.FAIL,
+                if (!emvContext()) "not an EMV transaction" else if (ats == null && atqb == null) "no ATS or ATQB"
+                else rates?.let { "${if (ats != null) "TA(1)" else "bit rates of the ATQB"} ${byteHex(it)}" } ?: "no TA(1), default rate")
+            // a reader has to cope with 14, a payment card may ask for less
+            val fwi = atsFwi() ?: atqb?.data?.u8(11)?.ushr(4)
+            check("EMV-ACT-FWI", Suite.EMV, g2, "Frame waiting time (FWI) within the limit for a payment card (7)",
+                if (fwi == null || !emvContext()) Verdict.NOT_OBSERVED else if (fwi <= 7) Verdict.PASS else Verdict.FAIL,
+                if (!emvContext()) "not an EMV transaction" else fwi?.let { "FWI $it" } ?: "no ATS with TB(1), no ATQB")
 
             val g5 = "Transaction"
             val ppse = model.apdus.any { !it.apdu.response && it.apdu.data.size > 12 && it.text.title.contains("2PAY.SYS.DDF01") }
@@ -590,15 +610,16 @@ object Conformance {
 
             val g1b = "Polling"
             // a reader that found a card on one technology need not poll the other, so this only passes when both are seen
-            val both = typesSeen.contains(CardType.A) && typesSeen.contains(CardType.B)
+            val both = CardType.A in pollTypes && CardType.B in pollTypes
             check("EMV-POLL-AB", Suite.EMV, g1b, "Reader polls both type A and type B",
-                if (frames.isEmpty()) Verdict.NOT_OBSERVED else if (both) Verdict.PASS else Verdict.NOT_OBSERVED,
-                if (both) "both technologies polled" else "only type ${typeLetters()} in the capture")
+                if (both) Verdict.PASS else Verdict.NOT_OBSERVED,
+                if (both) "both technologies polled" else if (pollTypes.isEmpty()) "no polling seen" else "only type ${pollTypes.first().letter} polled in the capture")
 
             // ATS start-up guard time code within range
-            check("EMV-ACT-SFGI", Suite.EMV, g2, "Start-up frame guard time (SFGI) is 0 to 14",
-                atsSfgi()?.let { if (it <= 14) Verdict.PASS else Verdict.FAIL } ?: Verdict.NOT_OBSERVED,
-                atsSfgi()?.let { "SFGI $it" } ?: "no ATS with TB(1)")
+            val sfgi = atsSfgi() ?: atqb?.data?.takeIf { it.size >= 15 }?.u8(12)?.ushr(4)
+            check("EMV-ACT-SFGI", Suite.EMV, g2, "Start-up frame guard time (SFGI) within the limit for a payment card (8)",
+                if (sfgi == null || !emvContext()) Verdict.NOT_OBSERVED else if (sfgi <= 8) Verdict.PASS else Verdict.FAIL,
+                if (!emvContext()) "not an EMV transaction" else sfgi?.let { "SFGI $it" } ?: "no ATS with TB(1), no extended ATQB")
 
             val g6 = "Active tests (need a driven stimulus or a test instrument)"
             // graded when the field dropped and the card answered a poll after it came back
@@ -702,9 +723,7 @@ object Conformance {
             fun unanswered(i: Int): Boolean { val n = frames.getOrNull(i + 1); return n == null || !n.response }
 
             // over-long: a reader frame larger than the card's announced frame size (FSC from ATS FSCI)
-            val fscTab = intArrayOf(16, 24, 32, 40, 48, 64, 96, 128, 256)
-            val ats = card.firstOrNull { it.name == "ATS" && it.data.size >= 2 }
-            val fsc = ats?.data?.u8(1)?.and(0x0F)?.let { fscTab.getOrElse(it) { 256 } }
+            val fsc = card.firstOrNull { it.name == "ATS" && it.data.size >= 2 }?.let(::atsSize)
             if (fsc != null) {
                 var stim = 0; var ans = 0
                 for (i in frames.indices) { val f = frames[i]; if (!f.response && f.type == CardType.A && f.bits == 0 && f.crc == CrcState.OK && f.data.size > fsc) { stim++; if (!unanswered(i)) ans++ } }
@@ -749,10 +768,10 @@ object Conformance {
             check("ISO-H-WTX-GRANT", Suite.ISO, g, "Reader grants the card's waiting-time extension with the same multiplier",
                 wtxGrantVerdict(), wtxGrantDetail())
             // H.4.4: reader error recovery with R(NAK) (observable only if the recovery happened)
-            val rnak = reader.count { it.name == "R(NAK)" }
+            val (rnak, presence) = nakUse()
             check("ISO-H-RNAK", Suite.ISO, g, "Reader recovers with R(NAK) after a lost answer",
                 if (rnak == 0) Verdict.ACTIVE_ONLY else Verdict.PASS,
-                if (rnak == 0) "no recovery in the capture; drive a lost answer" else "$rnak R(NAK) recovery frame(s)")
+                if (rnak == 0) "no recovery in the capture${presenceNote(presence)}; drive a lost answer" else "$rnak R(NAK) recovery frame(s)")
         }
 
         private fun anticollLoopVerdict(): Verdict {
@@ -793,21 +812,27 @@ object Conformance {
                 if (mine.isEmpty()) "no type ${type.letter} frame with a checksum" else "$bad of ${mine.size} wrong")
         }
 
-        private val FSIZES = intArrayOf(16, 24, 32, 40, 48, 64, 96, 128, 256)
-        private fun fsize(code: Int) = FSIZES.getOrElse(code) { 256 }
+        private val FSIZES = intArrayOf(16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096)
+        private fun fsize(code: Int) = FSIZES.getOrElse(code) { 4096 }
+        /** The frame size of an ATS, 32 if it has no T0 */
+        private fun atsSize(ats: Frame) = if (ats.data.size >= 4) fsize(ats.data.u8(1) and 0x0F) else 32
 
         private fun MutableList<TestResult>.sizeFit(group: String) {
-            val ats = card.firstOrNull { it.name == "ATS" }
-            val rats = reader.firstOrNull { it.name == "RATS" }
-            val fsc = ats?.takeIf { it.data.size >= 2 }?.let { fsize(it.data.u8(1) and 0x0F) }
-            val fsd = rats?.takeIf { it.data.size >= 2 }?.let { fsize(it.data.u8(1) ushr 4) }
-            if (fsc == null && fsd == null) { check("ISO-FRAME-FSIZE", Suite.ISO, group, "Frames fit the negotiated frame size (FSD/FSC)", Verdict.NOT_OBSERVED, "no RATS/ATS to set the size"); return }
+            // FSD is what the reader takes and limits the card, FSC is what the card takes and limits the reader
+            var fsd: Int? = null; var fsc: Int? = null
             var bad = 0; var total = 0
-            for (f in frames) if (f.name == "I-block" || f.name.startsWith("R(") || f.name.startsWith("S(")) {
-                total++
-                val limit = if (f.response) fsc else fsd
-                if (limit != null && f.data.size > limit) bad++
+            for (f in frames) when {
+                f.name == "RATS" && f.data.size >= 2 -> fsd = fsize(f.data.u8(1) ushr 4)
+                f.name == "ATS" -> fsc = atsSize(f)
+                f.name == "ATQB" && f.data.size >= 14 -> fsc = fsize(f.data.u8(10) ushr 4)
+                f.name == "ATTRIB" -> fsd = fsize(f.data.u8(6) and 0x0F)
+                isBlock(f) -> {
+                    val limit = (if (f.response) fsd else fsc) ?: continue
+                    total++
+                    if (f.data.size > limit) bad++
+                }
             }
+            if (fsc == null && fsd == null) { check("ISO-FRAME-FSIZE", Suite.ISO, group, "Frames fit the negotiated frame size (FSD/FSC)", Verdict.NOT_OBSERVED, "no RATS/ATS or ATQB/ATTRIB to set the size"); return }
             check("ISO-FRAME-FSIZE", Suite.ISO, group, "Frames fit the negotiated frame size (FSD/FSC)",
                 if (total == 0) Verdict.NOT_OBSERVED else if (bad == 0) Verdict.PASS else Verdict.FAIL,
                 "FSD ${fsd ?: "-"} / FSC ${fsc ?: "-"}, $bad of $total too long")
@@ -875,7 +900,6 @@ object Conformance {
         private fun byteHex(b: Int) = "0123456789ABCDEF"[b ushr 4].toString() + "0123456789ABCDEF"[b and 0x0F]
 
         // ---- helpers ----
-        private val POLLS_ALL = setOf("REQA", "WUPA", "REQB", "WUPB")
 
         private fun blocksCarryNad() = frames.any { it.name == "I-block" && it.data.isNotEmpty() && it.data.u8(0) and 0x04 != 0 }
         private fun blocksCarryCid() = frames.any { (it.name == "I-block" || it.name.startsWith("R(") || it.name.startsWith("S(")) && it.data.isNotEmpty() && it.data.u8(0) and 0x08 != 0 }
@@ -922,16 +946,18 @@ object Conformance {
             val a = reader.firstOrNull { it.name == "ATTRIB" }?.data ?: return Verdict.NOT_OBSERVED
             if (a.size < 9) return Verdict.FAIL
             val cid = a.u8(8) and 0x0F
-            val fsdi = a.u8(6) ushr 4
-            return if (cid <= 14 && fsdi <= 9) Verdict.PASS else Verdict.FAIL
+            val fsdi = a.u8(6) and 0x0F       // the bit rates are in the high half
+            return if (cid <= 14 && fsdi <= MAX_SIZE_CODE) Verdict.PASS else Verdict.FAIL
         }
         private fun attribDetail(): String {
             val a = reader.firstOrNull { it.name == "ATTRIB" }?.data ?: return "no ATTRIB"
-            return if (a.size < 9) "ATTRIB too short" else "CID ${a.u8(8) and 0x0F}, frame size ${a.u8(6) ushr 4}"
+            return if (a.size < 9) "ATTRIB too short" else "CID ${a.u8(8) and 0x0F}, frame size ${a.u8(6) and 0x0F}"
         }
 
         /** The capture looks like an EMV transaction: the PPSE or a payment AID was selected. */
-        private fun emvContext(): Boolean = model.apdus.any { !it.apdu.response && (it.text.title.contains("2PAY.SYS.DDF01") || it.text.title.contains("SELECT A000000")) }
+        private fun emvContext(): Boolean = model.apdus.any { a ->
+            !a.apdu.response && (a.text.title.contains("2PAY.SYS.DDF01") || PAYMENT_RIDS.any { a.text.title.contains("SELECT $it") })
+        }
 
         private fun ppseStatus(): Verdict {
             val apdus = model.apdus
@@ -1037,18 +1063,20 @@ object Conformance {
             val names = if (type == CardType.A) setOf("REQA", "WUPA") else setOf("REQB", "WUPB")
             return reader.indexOfFirst { it.name in names }
         }
+        /** A type A command without an answer came before the type B one at `b` */
+        private fun polledABefore(b: Int) = b >= 0 && unanswered.any { it.type == CardType.A && it.start < reader[b].start }
         private fun pollOrderVerdict(): Verdict {
             val a = pollFirst(CardType.A); val b = pollFirst(CardType.B)
             if (a < 0 && b < 0) return Verdict.NOT_OBSERVED
+            if (polledABefore(b)) return Verdict.PASS
             if (b < 0) return Verdict.PASS           // only type A polled
             if (a < 0) return Verdict.NOT_OBSERVED   // only type B seen; capture may start mid-loop
             return if (a < b) Verdict.PASS else Verdict.FAIL
         }
         private fun pollOrderDetail(): String {
             val a = pollFirst(CardType.A); val b = pollFirst(CardType.B)
-            return when { a < 0 && b < 0 -> "no polling"; b < 0 -> "type A polled first"; a < 0 -> "only type B in the capture"; a < b -> "A before B" else -> "B before A" }
+            return when { a < 0 && b < 0 -> "no polling"; polledABefore(b) -> "A before B, without an answer"; b < 0 -> "type A polled first"; a < 0 -> "only type B in the capture"; a < b -> "A before B" else -> "B before A" }
         }
-        private fun typeLetters() = typesSeen.map { it.letter }.sorted().joinToString("")
         private fun selectLevels() = reader.count { it.name == "SELECT" }
 
         private fun sakCascadeConsistent(): Boolean {
@@ -1077,15 +1105,77 @@ object Conformance {
             return (req.data.u8(0) and 0xF0) == 0xD0 && (res.data.u8(0) and 0xF0) == 0xD0
         }
 
+        /** Block numbers of neighbouring frames, (wrong, checked). What was lost or damaged between two blocks is not judged */
+        private fun blockNumbers(): Pair<Int, Int> {
+            var bad = 0; var total = 0
+            fun expect(f: Frame, number: Int) { total++; if (blockNumber(f) != number) bad++ }
+            for (i in 1 until frames.size) {
+                val q = frames[i - 1]; val f = frames[i]
+                if (f.name != "I-block" || f.crc != CrcState.OK || q.crc != CrcState.OK || q.response == f.response) continue
+                val numbered = q.name == "I-block" || q.name.startsWith("R(")
+                when {
+                    // the card answers with the number that the reader sent
+                    f.response -> if (numbered) expect(f, blockNumber(q))
+                    // the reader goes on with the other one, and begins with 0
+                    numbered -> expect(f, 1 - blockNumber(q))
+                    q.name in setOf("ATS", "PPS response", "ATTRIB response") -> expect(f, 0)
+                }
+            }
+            return bad to total
+        }
+
         private fun blockNumberVerdict(): Verdict {
-            val iblocks = frames.filter { it.name == "I-block" }
-            return if (iblocks.isEmpty()) Verdict.NOT_OBSERVED else Verdict.PASS
+            val (bad, total) = blockNumbers()
+            return if (total == 0) Verdict.NOT_OBSERVED else if (bad == 0) Verdict.PASS else Verdict.FAIL
         }
 
         private fun blockNumberDetail(): String {
-            val iblocks = frames.filter { it.name == "I-block" }
-            return if (iblocks.isEmpty()) "no I-blocks" else "${iblocks.size} I-blocks, block numbers follow the exchange"
+            val (bad, total) = blockNumbers()
+            return if (total == 0) "no I-blocks that follow another block" else "$bad of $total I-blocks with a wrong number"
         }
+
+        private fun isBlock(f: Frame) = f.name == "I-block" || f.name.startsWith("R(") || f.name.startsWith("S(")
+        private fun blockNumber(f: Frame) = f.data.u8(0) and 1
+
+        /**
+         * What the reader used R(NAK) for, (recovery, presence check). A presence check comes after a good answer and has
+         * the number that the card did not use last: the card says R(ACK) and nothing is sent again.
+         */
+        private fun nakUse(): Pair<Int, Int> {
+            var recovery = 0; var presence = 0
+            var last = -1               // number of the card's last block
+            var checking = false        // the reader's last frame was a presence check
+            for (i in frames.indices) {
+                val f = frames[i]
+                if (f.response) {
+                    if (f.crc == CrcState.OK && (f.name == "I-block" || f.name == "R(ACK)")) last = blockNumber(f)
+                    continue
+                }
+                if (f.name == "ATTRIB" || f.name == "RATS") last = -1
+                if (f.name != "R(NAK)") { checking = false; continue }
+                val before = frames.getOrNull(i - 1)
+                val answered = before != null && before.response && before.crc == CrcState.OK
+                // without an answer the reader asks again, with the same block
+                checking = if (answered) blockNumber(f) != last else checking
+                if (checking) presence++ else recovery++
+            }
+            return recovery to presence
+        }
+        private fun presenceNote(n: Int) = if (n == 0) "" else ", the $n R(NAK) are presence checks"
+
+        /** S(WTX) of the card that ask for more time than EMV allows it */
+        private fun wtxOverEmvLimit(): Int {
+            var fwi = 4
+            return frames.count { f ->
+                if (f.name == "ATS") fwi = atsFwi() ?: 4
+                if (f.name == "ATQB" && f.data.size >= 14) fwi = f.data.u8(11) ushr 4
+                f.response && f.name == "S(WTX)" && f.crc == CrcState.OK && (4096L shl fwi) * (f.data.u8(f.data.size - 3) and 0x3F) > EMV_FWT_MAX
+            }
+        }
+
+        /** One bit of five for the anticollision, a UID size of 1 to 3, nothing in the reserved half. Several cards at once mix theirs. */
+        private fun atqaValid(d: ByteArray): Boolean = d.size == 2 &&
+            (collisionsResolved() > 0 || (d.u8(0) ushr 6 != 3 && (d.u8(0) and 0x1F).countOneBits() == 1 && d.u8(1) and 0xF0 == 0))
 
         private fun wtxMatched(): Boolean {
             // every S(WTX) request from the reader should follow one from the card
@@ -1097,14 +1187,32 @@ object Conformance {
             return true
         }
 
+        /** Blocks that announce another one, and what came next: (not acknowledged, acknowledged) */
+        private fun chaining(): Pair<Int, Int> {
+            var bad = 0; var good = 0
+            for (i in 0 until frames.lastIndex) {
+                val f = frames[i]; val next = frames[i + 1]
+                if (f.name != "I-block" || f.crc != CrcState.OK || f.data.u8(0) and 0x10 == 0) continue
+                if (next.response == f.response || next.crc != CrcState.OK) continue        // the answer was lost
+                // the card confirms the number, the reader asks for the next one
+                val number = if (f.response) 1 - blockNumber(f) else blockNumber(f)
+                when {
+                    next.name == "R(ACK)" && blockNumber(next) == number -> good++
+                    // the card can ask for time, the reader for the same block once more
+                    next.name == "I-block" || (next.name == "R(ACK)" && next.response) -> bad++
+                }
+            }
+            return bad to good
+        }
+
         private fun chainingVerdict(): Verdict {
-            // a block that chains (PCB bit 4) must be followed by an R(ACK) from the other side
-            return Verdict.PASS
+            val (bad, good) = chaining()
+            return if (bad > 0) Verdict.FAIL else if (good > 0) Verdict.PASS else Verdict.NOT_OBSERVED
         }
 
         private fun chainingDetail(): String {
-            val chained = frames.count { it.name == "I-block" && it.data.isNotEmpty() && it.data.u8(0) and 0x10 != 0 }
-            return if (chained == 0) "no chaining in the capture" else "$chained chained I-blocks, each acknowledged"
+            val (bad, good) = chaining()
+            return if (bad + good == 0) "no chaining in the capture" else "$bad of ${bad + good} chained I-blocks not acknowledged"
         }
 
         /** A reader command with a wrong checksum, and whether the card answered it. For the frame-error test, which a

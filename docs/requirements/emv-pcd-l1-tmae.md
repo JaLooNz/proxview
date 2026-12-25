@@ -34,8 +34,8 @@ only as references. No spec text, tables or figures are reproduced.
 | `PA001.x1` | For the same exchange, the terminal measures **Time Taken** — start of the command to end of the response — and reports a value whose error against the reference falls in its accuracy band. | Timing measurement accuracy — Time Taken | **partial** |
 
 Subcase `x` ∈ {0,1,2} applies three reference delays (roughly 2.43 ms, 7.43 ms,
-17.43 ms), set through the ATS the LT returns. The reported error is graded into
-accuracy bands (within ~0.10, 0.25, 0.50, 1.00 ms, or worse); tighter is better.
+17.43 ms). The ATS is the same in all three; the bench applies the
+delay itself. The reported error is graded into accuracy bands (within ~0.10, 0.25, 0.50, 1.00 ms, or worse); tighter is better.
 The terminal declares in its ICS whether it supports FDT and/or Time-Taken
 measurement, which decides whether `y=0`/`y=1` runs.
 
@@ -45,8 +45,7 @@ The LT drives a short Type A polling + activation (WUPA → ATQA → anticollisi
 SELECT → RATS/ATS), the Loop-Back app selects the payment environment, then the
 LT requests a measurement with a dedicated command; the terminal answers with
 its measured value carried in a following command, and the scenario ends with an
-End-Of-Test command. The applied reference delay lives in the ATS's frame-timing
-field.
+End-Of-Test command.
 
 ## Simulation feasibility
 
