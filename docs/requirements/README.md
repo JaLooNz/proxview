@@ -22,7 +22,7 @@ our own words with official test-case IDs / clauses as bare references; no spec 
 cases** over a captured trace, each tagged with its **actor** (PICC / PCD / both) and an **official
 reference** (CA/CB/CC, ISO clause, or EMV book). Split: 42 PICC (card), 39 PCD (reader, incl. the ISO
 Annex H group), 19 both. Shown in the app's **Tests** tab with the actor and reference per case; verified
-by 145 core tests, including 55 on synthetic good/bad exchanges built in the device's trace format.
+by 158 core tests, including 68 on synthetic good/bad exchanges built in the device's trace format.
 
 Verdicts: **Pass / Fail / Not seen / Active test** (the last needs a stimulus the capture doesn't carry).
 A clean phone-payment trace passes all ~48 of its applicable cases.
