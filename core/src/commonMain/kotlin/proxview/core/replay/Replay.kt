@@ -3,6 +3,8 @@ package proxview.core.replay
 import proxview.core.apdu.Apdu
 import proxview.core.live.ApduRow
 import proxview.core.trace.CardType
+import proxview.core.trace.CrcState
+import proxview.core.trace.Frame
 import proxview.core.trace.u8
 
 /**
@@ -19,6 +21,15 @@ class ReplayStep(val type: CardType, val command: ByteArray, val answer: ByteArr
         const val ONE_MS_FC = 13560L
     }
 }
+
+/**
+ * How to bring the card up before the exchanges: enough for the firmware to answer the reader's activation itself. From
+ * the capture, so a replay needs nothing but the script. For type A the UID, the SAK and the ATS; for type B the ATQB.
+ */
+class ReplayActivation(val type: CardType, val uid: ByteArray, val sak: Int, val ats: ByteArray, val atqb: ByteArray)
+
+/** A whole replay: how to come up as the card, then the exchanges. */
+class ReplayScript(val activation: ReplayActivation?, val steps: List<ReplayStep>)
 
 /**
  * Turns a captured APDU dialog into a replay script: the ordered exchanges a host streams back to the simulated card,
@@ -45,54 +56,111 @@ object Replay {
     /** The same, from the rows the user interface holds. */
     fun ofRows(rows: List<ApduRow>): List<ReplayStep> = of(rows.map { it.apdu })
 
+    /** The activation and the exchanges together, from the frames and APDUs of a capture. */
+    fun scriptOf(frames: List<Frame>, apdus: List<Apdu>): ReplayScript = ReplayScript(activationOf(frames, apdus), of(apdus))
+
+    /** What the firmware needs to answer the reader's activation, read out of the capture. Null if it never activated. */
+    fun activationOf(frames: List<Frame>, apdus: List<Apdu>): ReplayActivation? {
+        val type = apdus.firstOrNull()?.type ?: frames.firstOrNull { it.name == "ATS" || it.name == "ATQB" }?.type ?: return null
+        if (type == CardType.F) return null
+        fun body(name: String) = frames.lastOrNull { it.name == name && it.crc != CrcState.BAD }?.let { it.data.copyOfRange(0, maxOf(0, it.data.size - 2)) } ?: ByteArray(0)
+        if (type == CardType.B) {
+            val atqb = body("ATQB")
+            if (atqb.isEmpty()) return null
+            return ReplayActivation(CardType.B, atqb.copyOfRange(1, minOf(5, atqb.size)), 0, ByteArray(0), atqb)
+        }
+        // type A: put the UID together from the anticollision answers, level by level. A capture can hold more than
+        // one activation, so reset at each poll and keep the UID of the last card that was fully selected (its SAK came).
+        val cur = ArrayList<Byte>()
+        var uid = ByteArray(0)
+        for (f in frames) when {
+            f.name in setOf("REQA", "WUPA") -> cur.clear()
+            f.name == "ANTICOLLISION response" && f.data.size == 5 ->
+                if (f.data.u8(0) == 0x88) for (i in 1..3) cur += f.data[i] else for (i in 0..3) cur += f.data[i]
+            f.name == "SAK" && f.crc != CrcState.BAD -> if (f.data.u8(0) and 0x04 == 0) { uid = cur.toByteArray(); cur.clear() }
+        }
+        val sak = frames.lastOrNull { it.name == "SAK" && it.crc != CrcState.BAD && it.data.u8(0) and 0x04 == 0 }?.data?.u8(0) ?: 0
+        return ReplayActivation(CardType.A, uid, sak, body("ATS"), ByteArray(0))
+    }
+
     /**
      * The script as bytes a host can store and stream: a header, then each step as type, gap, and the two frames with
      * their lengths. Little endian, the way the firmware reads the gap.
      */
-    fun encode(steps: List<ReplayStep>): ByteArray {
-        var size = HEADER.size
-        for (s in steps) size += 1 + 4 + 2 + s.command.size + 2 + s.answer.size
-        val out = ByteArray(size)
-        var p = 0
-        for (b in HEADER) out[p++] = b
-        for (s in steps) {
-            out[p++] = when (s.type) { CardType.A -> 0; CardType.B -> 1; CardType.F -> 2 }.toByte()
-            p = putU32(out, p, s.gapFc)
-            p = putFrame(out, p, s.command)
-            p = putFrame(out, p, s.answer)
+    /** A script with no activation, for a host that only streams the exchanges. */
+    fun encode(steps: List<ReplayStep>): ByteArray = encode(ReplayScript(null, steps))
+
+    /**
+     * The script as bytes a host can store and stream: the header and version, the activation, then each step as type,
+     * gap and the two frames with their lengths. Little endian, the way the firmware reads the gap.
+     */
+    fun encode(script: ReplayScript): ByteArray {
+        val out = ArrayList<Byte>(64)
+        for (b in MAGIC) out += b
+        out += VERSION.toByte()
+        val a = script.activation
+        if (a == null) out += 0 else {
+            out += 1
+            out += typeByte(a.type)
+            frame(out, a.uid)
+            out += a.sak.toByte()
+            frame(out, a.ats)
+            frame(out, a.atqb)
         }
-        return out
+        for (s in script.steps) {
+            out += typeByte(s.type)
+            u32(out, s.gapFc)
+            frame(out, s.command)
+            frame(out, s.answer)
+        }
+        return out.toByteArray()
     }
 
     /** Reads back what encode wrote, or null if it is not a script. */
-    fun decode(d: ByteArray): List<ReplayStep>? {
-        if (d.size < HEADER.size) return null
-        for (i in HEADER.indices) if (d.u8(i) != HEADER[i].toInt() and 0xFF) return null
-        val out = ArrayList<ReplayStep>()
-        var p = HEADER.size
+    fun decode(d: ByteArray): ReplayScript? {
+        if (d.size < MAGIC.size + 1) return null
+        for (i in MAGIC.indices) if (d.u8(i) != MAGIC[i].toInt() and 0xFF) return null
+        var p = MAGIC.size
+        val version = d.u8(p++)
+        if (version < 1 || version > VERSION) return null
+        var activation: ReplayActivation? = null
+        if (version >= 2) {
+            if (p >= d.size) return null
+            if (d.u8(p++) == 1) {
+                val type = type(d.getOrNull(p)?.toInt() ?: return null) ?: return null; p++
+                val uid = getFrame(d, p) ?: return null; p += 2 + uid.size
+                if (p >= d.size) return null
+                val sak = d.u8(p++)
+                val ats = getFrame(d, p) ?: return null; p += 2 + ats.size
+                val atqb = getFrame(d, p) ?: return null; p += 2 + atqb.size
+                activation = ReplayActivation(type, uid, sak, ats, atqb)
+            }
+        }
+        val steps = ArrayList<ReplayStep>()
         while (p < d.size) {
             if (p + 7 > d.size) return null
-            val type = when (d.u8(p++)) { 0 -> CardType.A; 1 -> CardType.B; 2 -> CardType.F; else -> return null }
+            val type = type(d.u8(p++)) ?: return null
             val gap = getU32(d, p); p += 4
             val cmd = getFrame(d, p) ?: return null; p += 2 + cmd.size
             val ans = getFrame(d, p) ?: return null; p += 2 + ans.size
-            out += ReplayStep(type, cmd, ans, gap)
+            steps += ReplayStep(type, cmd, ans, gap)
         }
-        return out
+        return ReplayScript(activation, steps)
     }
 
-    private fun putU32(d: ByteArray, at: Int, v: Long): Int {
-        d[at] = v.toByte(); d[at + 1] = (v ushr 8).toByte(); d[at + 2] = (v ushr 16).toByte(); d[at + 3] = (v ushr 24).toByte()
-        return at + 4
+    private fun typeByte(t: CardType) = when (t) { CardType.A -> 0; CardType.B -> 1; CardType.F -> 2 }.toByte()
+    private fun type(b: Int) = when (b) { 0 -> CardType.A; 1 -> CardType.B; 2 -> CardType.F; else -> null }
+
+    private fun u32(out: ArrayList<Byte>, v: Long) {
+        out += v.toByte(); out += (v ushr 8).toByte(); out += (v ushr 16).toByte(); out += (v ushr 24).toByte()
     }
 
     private fun getU32(d: ByteArray, at: Int): Long =
         d.u8(at).toLong() or (d.u8(at + 1).toLong() shl 8) or (d.u8(at + 2).toLong() shl 16) or (d.u8(at + 3).toLong() shl 24)
 
-    private fun putFrame(d: ByteArray, at: Int, f: ByteArray): Int {
-        d[at] = f.size.toByte(); d[at + 1] = (f.size ushr 8).toByte()
-        f.copyInto(d, at + 2)
-        return at + 2 + f.size
+    private fun frame(out: ArrayList<Byte>, f: ByteArray) {
+        out += f.size.toByte(); out += (f.size ushr 8).toByte()
+        for (b in f) out += b
     }
 
     private fun getFrame(d: ByteArray, at: Int): ByteArray? {
@@ -102,5 +170,6 @@ object Replay {
         return d.copyOfRange(at + 2, at + 2 + n)
     }
 
-    private val HEADER = byteArrayOf('R'.code.toByte(), 'P'.code.toByte(), 'L'.code.toByte(), 'Y'.code.toByte(), 1)
+    private val MAGIC = byteArrayOf('R'.code.toByte(), 'P'.code.toByte(), 'L'.code.toByte(), 'Y'.code.toByte())
+    private const val VERSION = 2
 }

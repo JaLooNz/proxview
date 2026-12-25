@@ -28,7 +28,7 @@ All of it is in `core/src/commonMain`, a program without a user interface can us
 | Timing | `TimingRules`, `FieldRules`, `TimingWindow` | when a frame was allowed to start, for ISO/IEC 14443 and EMV |
 | Conformance | `Conformance` | the digital conformance tests of ISO/IEC 10373-6 and the EMVCo Contactless L1 test plan over a capture, with a verdict each |
 | Live view | `CaptureModel`, `Timeline` | rows for lists, bars for the timeline, what is visible, what was tapped |
-| Replay | `Replay`, `ReplayStep` | a capture to a replay script: the APDU exchanges with their gaps, for a simulated card |
+| Replay | `Replay`, `ReplayStep`, `ReplayScript` | a capture to a self-contained replay script: how to bring the card up (UID, SAK, ATS or ATQB) and the APDU exchanges with their gaps |
 | Logging | `CaptureStore`, `CaptureFile`, `Session`, `TransactionSplitter`, `Export` | the file that grows with the capture, sessions, CSV, text, JSON lines, replay script |
 | Sharing | `Sharer`, `SharePage`, `QrCode` | AirDrop and others behind one interface, the page in the local network |
 

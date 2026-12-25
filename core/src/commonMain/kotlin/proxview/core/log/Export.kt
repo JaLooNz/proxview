@@ -1,6 +1,7 @@
 package proxview.core.log
 
 import proxview.core.live.CaptureModel
+import proxview.core.live.Row
 import proxview.core.replay.Replay
 import proxview.core.live.FieldChange
 import proxview.core.live.Timeline
@@ -41,7 +42,8 @@ object Export {
         val model = CaptureModel(limit = Int.MAX_VALUE / 4)
         model.add(trace)
         model.finish()
-        return Replay.encode(Replay.ofRows(model.apdus))
+        val frames = model.rows.filterIsInstance<Row.FrameRow>().map { it.frame }
+        return Replay.encode(Replay.scriptOf(frames, model.apdus.map { it.apdu }))
     }
 
     fun frames(trace: ByteArray): List<Frame> {
