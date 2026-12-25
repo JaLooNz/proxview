@@ -9,7 +9,10 @@ Made with the signal generator and test bench of the firmware, `tools/pm5_sniff_
 - `collide.trace`, `collide.field`: several cards that answer at once, plan `collide`: `signal_gen 2 150 90 0 collide`.
 - `reader_sound.trace`, `reader_careless.trace` and their `.field`: a card that sends what no card may, plan
   `pcd_exceptions`: `signal_gen 3 0 20 1 pcd_exceptions`, the second with `PCDX=1`, a reader that goes on as if the
-  answers were good. These and the two above through `testbench 1181`
+  answers were good. These and the two above through `testbench 1181`, these with the sniffer of pull request 5 of the
+  firmware: the one before it loses the late answer
+- `faultcard_*.trace`: what `hf 14a faultsim` and `hf 14b faultsim` answer, each fault twice but for `chain-long`, to a
+  sound and a careless reader. From `tools/faultcard_test` of the firmware: `test_faultcard <folder>`, no sniffer in it
 
 ## recorded
 

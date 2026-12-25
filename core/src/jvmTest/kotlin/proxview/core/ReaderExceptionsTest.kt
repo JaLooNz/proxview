@@ -216,6 +216,68 @@ class ReaderExceptionsTest {
         assertEquals(null, asked().apply { card("F23B"); reader("F23B"); card("029000") }.gives("EXC-PCD-WTXM"))
     }
 
+    private val ms = 13_560L
+
+    /** FWI 7, 38.7 ms. `late` from the end of the command */
+    private fun late(late: Long, bad: String = "029000", ask: Tape.() -> Unit = {}) = active().apply {
+        reader("0200B0000000", 90_000)
+        ask()
+        val d = bad.unhex()
+        frame(true, d + Crc.A.of(d).let { c -> byteArrayOf((c shr 8).toByte(), c.toByte()) }, late)
+    }
+
+    @Test
+    fun answerAfterTheWaitingTime() {
+        val id = "EXC-PCD-FWT"
+        assertEquals(Verdict.FAIL, late(80 * ms).apply { reader("0300B0000100") }.gives(id), "the next command")
+        assertEquals(Verdict.FAIL, late(80 * ms, "129000").apply { reader("A3") }.gives(id), "R(ACK)")
+        assertEquals(Verdict.PASS, late(80 * ms).apply { reader("B2") }.gives(id), "R(NAK)")
+        assertEquals(Verdict.PASS, late(80 * ms).apply { reader("C2") }.gives(id), "DESELECT")
+        assertEquals(Verdict.PASS, late(80 * ms).apply { poll(); poll() }.gives(id), "polls")
+        assertEquals(Verdict.NOT_OBSERVED, late(80 * ms).gives(id), "the end of the capture")
+        // in time, or so little over that EMV lets a reader wait for it
+        assertEquals(null, late(38 * ms).apply { reader("0300B0000100") }.gives(id))
+        assertEquals(null, late(60 * ms).apply { reader("0300B0000100") }.gives(id))
+    }
+
+    @Test
+    fun aGrantedExtensionIsNoLateAnswer() {
+        fun t(times: String) = late(150 * ms) { card("F2$times"); reader("F2$times") }.apply { reader("0300B0000100") }
+        assertEquals(null, t("04").gives("EXC-PCD-FWT"))
+        assertEquals(Verdict.FAIL, t("02").gives("EXC-PCD-FWT"))
+    }
+
+    @Test
+    fun noAnswerAtAll() {
+        val id = "EXC-PCD-FWT"
+        fun mute() = active().apply { reader("0200B0000000", 90_000) }
+        assertEquals(Verdict.PASS, mute().apply { reader("B2", 45 * ms) }.gives(id), "R(NAK)")
+        assertEquals(Verdict.PASS, mute().apply { reader("0200B0000000", 45 * ms) }.gives(id), "the same again")
+        assertEquals(Verdict.PASS, mute().apply { poll(45 * ms); poll() }.gives(id), "polls")
+        // the sniffer lost the answer
+        assertEquals(null, mute().apply { reader("0300B0000100") }.gives(id))
+        assertEquals(null, mute().apply { reader("0300B0000100", 300 * ms) }.gives(id))
+        assertEquals(null, mute().gives(id))
+        val on = listOf(FieldChange(0, true, 500))
+        val t = mute()
+        assertEquals(Verdict.PASS, mute().gives(id, on + FieldChange(t.t + 50 * ms, false, 5)), "field off")
+        val hangs = mute().run { results(this, on + FieldChange(t.t + 6000 * ms, false, 5)) }
+        assertEquals(Verdict.FAIL, hangs.first { it.id == "EXC-PCD-ALIVE" }.verdict)
+    }
+
+    @Test
+    fun theWaitingTimeOfTypeB() {
+        fun t(late: Long) = Tape(typeB = true).apply {
+            reader("050000", 0); card("501122334400000000008171"); reader("1D1122334400080100"); card("00")
+            reader("0200B0000000")
+            val d = "029000".unhex()
+            frame(true, d + Crc.B.of(d).let { c -> byteArrayOf((c shr 8).toByte(), c.toByte()) }, late)
+            reader("0300B0000100")
+        }
+        assertEquals(null, t(38 * ms).gives("EXC-PCD-FWT"))
+        assertEquals(Verdict.FAIL, t(80 * ms).gives("EXC-PCD-FWT"))
+    }
+
     /** The answer in chained blocks of 28 bytes, `n` of them, and the status */
     private fun chained(n: Int, command: String = "00B0000000") = active().apply {
         reader("02$command", 90_000)
@@ -288,12 +350,21 @@ class ReaderExceptionsTest {
 
     @Test
     fun ordinaryCapturesHaveNone() {
-        for (name in listOf("hf_14a_ictel_info", "hf_14a_mfuc", "hf_14b_cryptorf_select", "hf_14b_xerox_info", "hf_iclass_sniff", "hf_mfdes_sniff", "hf_mfp_mad_sl3", "hf_seos_sniff_fc54_cn64001", "hf_visa_apple_transit_bypass").map { "recorded/$it" } + listOf("emv", "collide")) {
+        for (name in listOf("hf_14a_ictel_info", "hf_14a_mfuc", "hf_14b_cryptorf_select", "hf_14b_xerox_info", "hf_iclass_sniff", "hf_mfp_mad_sl3", "hf_seos_sniff_fc54_cn64001", "hf_visa_apple_transit_bypass").map { "recorded/$it" } + listOf("emv", "collide")) {
             val m = CaptureModel()
             m.add(resource("$name.trace"))
             m.finish()
             assertEquals(emptyList(), Conformance.evaluate(m).filter { it.id.startsWith("EXC-PCD-") }.map { "$name ${it.id} ${it.verdict} ${it.detail}" })
         }
+    }
+
+    /** That card leaves two commands without an answer, and the reader polls anew each time */
+    @Test
+    fun aRealCardThatDoesNotAnswer() {
+        val m = CaptureModel()
+        m.add(resource("recorded/hf_mfdes_sniff.trace"))
+        m.finish()
+        assertEquals(Verdict.PASS, Conformance.evaluate(m).first { it.id == "EXC-PCD-FWT" }.verdict)
     }
 
     /** The same faulty card, through the simulated sniffer, with a reader that refuses its answers and one that goes on */
@@ -307,12 +378,38 @@ class ReaderExceptionsTest {
         }
         val watched = setOf("EXC-PCD-ALIVE", "EXC-PCD-SOUND")
         val sound = of("reader_sound")
-        assertEquals(13, sound.size)
+        assertEquals(14, sound.size)
         assertEquals(setOf(Verdict.PASS), sound.values.toSet())
         // it goes on, but it neither hangs nor sends rubbish
         val careless = of("reader_careless")
         assertEquals(sound.keys, careless.keys)
         for ((id, v) in careless) assertEquals(if (id in watched) Verdict.PASS else Verdict.FAIL, v, id)
+    }
+
+    /** What `hf 14a faultsim` and `hf 14b faultsim` of the firmware answer, each fault twice, from the test of its code on a PC */
+    @Test
+    fun theFaultyCardOfTheFirmware() {
+        fun of(name: String) = CaptureModel().run {
+            add(resource("faultcard_$name.trace"))
+            finish()
+            Conformance.evaluate(this).filter { it.id.startsWith("EXC-PCD-") }.associateBy { it.id }
+        }
+        val a = mapOf("UID" to 6, "SAK" to 2, "CASCADE" to 2, "ATS" to 4)
+        val b = mapOf("ATQB" to 4)
+        val blocks = mapOf("OVERLONG" to 2, "PCB" to 6, "CRC" to 2, "BLOCKNUM" to 2, "WTXM" to 4, "CHAIN" to 2)
+        for ((type, own) in listOf("a" to a, "b" to b)) for (sound in listOf(true, false)) {
+            val r = of("${type}_${if (sound) "sound" else "careless"}")
+            for ((id, n) in own + blocks) {
+                val case = r.getValue("EXC-PCD-$id")
+                assertTrue(case.detail.startsWith("$n sent"), "$type $sound $id ${case.detail}")
+                // type B has no parity, a wrong checksum that was used can be a misread
+                val used = if (type == "b" && id == "CRC") Verdict.NOT_OBSERVED else Verdict.FAIL
+                assertEquals(if (sound) Verdict.PASS else used, case.verdict, "$type $sound $id ${case.detail}")
+            }
+            assertEquals(if (sound) Verdict.PASS else Verdict.FAIL, r.getValue("EXC-PCD-FWT").verdict, "$type $sound FWT ${r.getValue("EXC-PCD-FWT").detail}")
+            assertEquals(Verdict.PASS, r.getValue("EXC-PCD-SOUND").verdict, "$type $sound ${r.getValue("EXC-PCD-SOUND").detail}")
+            assertEquals(Verdict.PASS, r.getValue("EXC-PCD-ALIVE").verdict, "$type $sound ${r.getValue("EXC-PCD-ALIVE").detail}")
+        }
     }
 
     /** Random answers of the card at every step: the evaluation itself must not break either */

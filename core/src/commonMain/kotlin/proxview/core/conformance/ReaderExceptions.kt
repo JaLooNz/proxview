@@ -68,11 +68,14 @@ internal class ReaderExceptions(private val model: CaptureModel, private val fra
         var command = ByteArray(0)  // of the reader, chained blocks put together
         var open = false            // more of it follows
         var answer = 0              // bytes of the card's answer so far
+        var last = 0                // of these in the block before
+        var fwt = WAIT_UNIT shl 4   // the card has to answer in this time
         for (i in frames.indices) {
             val f = frames[i]
             val d = f.data
             val good = f.crc == CrcState.OK
             if (!f.response) {
+                if (part4 && good && (f.name == "I-block" || f.name == "S(WTX)")) unanswered(i, waiting(f, fwt))
                 when {
                     f.name in POLLS || f.name == "HLTA" || f.name == "S(DESELECT)" -> part4 = false
                     f.name == "RATS" && good -> { part4 = false; fsd = frameSize(d.u8(1) ushr 4) }
@@ -81,14 +84,15 @@ internal class ReaderExceptions(private val model: CaptureModel, private val fra
                         command = (if (open) command else ByteArray(0)) + inf(d)
                         open = d.u8(0) and 0x10 != 0
                         answer = 0
+                        last = 0
                     }
                 }
                 continue
             }
             val asked = before(i)
             // what comes before another frame of the card was noise
-            val last = frames.getOrNull(i + 1)?.response != true
-            if (asked == null || !last || f.type == CardType.F) continue
+            val final = frames.getOrNull(i + 1)?.response != true
+            if (asked == null || !final || f.type == CardType.F) continue
             val intact = f.type == CardType.B || f.parityErrors.isEmpty()
             when (f.name) {
                 "ANTICOLLISION response" -> if (asked.data.size >= 2 && asked.data.u8(1) == 0x20 && intact && d.isNotEmpty()) uid(i, d)
@@ -102,6 +106,7 @@ internal class ReaderExceptions(private val model: CaptureModel, private val fra
                     else if (reserved(d)) stimuli += Stimulus(i, RESERVED, Reaction.UNCLEAR)
                     part4 = true
                     open = false
+                    fwt = waitingTime(atsFwi(d))
                     continue
                 }
                 "ATQB" -> if (good && (d.size !in 14..15 || d.u8(0) != 0x50)) {
@@ -113,7 +118,10 @@ internal class ReaderExceptions(private val model: CaptureModel, private val fra
                     continue
                 }
             }
+            if (good && f.name == "ATQB") fwt = waitingTime(if (d.size >= 14) d.u8(11) ushr 4 else 4)
             if (!part4 || asked.crc != CrcState.OK || !isBlock(asked)) continue
+            // it asked for no more time, or for less: a reader may wait a bit longer than it has to, but not so long
+            if (asked.name != "S(DESELECT)" && f.start - asked.end > waiting(asked, fwt) + GRACE) react(i, "EXC-PCD-FWT", accepts = ::goesOn)
             if (!good) {
                 // the sniffer keeps 256 bytes of a frame, which most readers take: what was longer has no checksum here
                 if (f.crc == CrcState.BAD && intact && d.size == SNIFFED && fsd <= SNIFFED) {
@@ -133,8 +141,12 @@ internal class ReaderExceptions(private val model: CaptureModel, private val fra
                 f.name == "S(WTX)" && (d.u8(d.size - 3) and 0x3F) !in 1..59 -> react(i, "EXC-PCD-WTXM") { it.name == "S(WTX)" }
                 f.name == "I-block" && numbered(asked) && (d.u8(0) xor asked.data.u8(0)) and 1 != 0 -> react(i, "EXC-PCD-BLOCKNUM", accepts = ::goesOn)
             }
-            if (f.name != "I-block") continue
-            answer += inf(d).size
+            // a wrong block is refused or used as itself, its bytes do not count
+            if (f.name != "I-block" || d.size > fsd) continue
+            // after R(NAK) the block before comes once more
+            if (asked.name == "R(NAK)") answer -= last
+            last = inf(d).size
+            answer += last
             // data and status of a short APDU, or of one with extended length. Other commands have limits of their own
             val apdu = command.size >= 4 && !Native.isCommand(command)
             val most = if (command.size >= 7 && command.u8(4) == 0) 65538 else 258
@@ -144,6 +156,39 @@ internal class ReaderExceptions(private val model: CaptureModel, private val fra
             }
         }
         if (emv) lengths()
+    }
+
+    /**
+     * No answer to a command, and the reader did nothing before the waiting time was over. If it did, or goes on with the
+     * next command, the sniffer lost the answer: that is no stimulus. Nor is the end of the capture, unless the field is
+     * known to have stayed on.
+     */
+    private fun unanswered(i: Int, wait: Long) {
+        if (frames.getOrNull(i + 1)?.response == true) return
+        val f = next(i)
+        val seen = f?.start ?: endAfter(i)
+        if (seen == null) {
+            if (model.field.isNotEmpty() && model.end - frames[i].end > LONGEST_WAIT) stimuli += Stimulus(i, "EXC-PCD-FWT", Reaction.NONE)
+        } else if (seen - frames[i].end >= wait) {
+            val same = f != null && f.data.contentEquals(frames[i].data)
+            if (f != null && goesOn(f) && !same) return
+            stimuli += Stimulus(i, "EXC-PCD-FWT", if (f?.crc == CrcState.BAD) Reaction.UNCLEAR else Reaction.REFUSED)
+        }
+    }
+
+    /** With an extension that the reader has granted in this frame */
+    private fun waiting(asked: Frame, fwt: Long): Long {
+        if (asked.name != "S(WTX)") return fwt
+        val times = asked.data.u8(asked.data.size - 3) and 0x3F
+        return minOf(fwt * maxOf(1, times), LONGEST_WAIT)
+    }
+
+    private fun waitingTime(fwi: Int) = WAIT_UNIT shl if (fwi == 15) 4 else fwi
+
+    private fun atsFwi(d: ByteArray): Int {
+        if (d.size < 4) return 4
+        val at = if (d.u8(1) and 0x10 != 0) 3 else 2
+        return if (d.u8(1) and 0x20 != 0 && at < d.size - 2) d.u8(at) ushr 4 else 4
     }
 
     /** The check byte is wrong, or the answer is too short or too long */
@@ -277,6 +322,9 @@ internal class ReaderExceptions(private val model: CaptureModel, private val fra
     companion object {
         /** The longest that a reader waits for a card, FWI 14 */
         const val LONGEST_WAIT = 4096L shl 14
+        private const val WAIT_UNIT = 4096L
+        /** What EMV lets a reader wait beyond the waiting time, 30 ms. ISO/IEC 14443-4 has no upper limit */
+        private const val GRACE = 49152L + 357984L
         /** The most that the firmware logs of a frame */
         private const val SNIFFED = 256
         private const val RESERVED = "reserved ATS values"
@@ -295,6 +343,7 @@ internal class ReaderExceptions(private val model: CaptureModel, private val fra
             "EXC-PCD-CRC" to "Reader refuses a block with a wrong checksum",
             "EXC-PCD-BLOCKNUM" to "Reader refuses a block with the wrong number",
             "EXC-PCD-WTXM" to "Reader refuses a waiting-time extension of 0 or over 59",
+            "EXC-PCD-FWT" to "Reader gives up on a card that does not answer in its waiting time",
             "EXC-PCD-CHAIN" to "Reader refuses a chained answer longer than any APDU",
         )
     }

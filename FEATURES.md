@@ -41,7 +41,7 @@ against ISO/IEC 14443 and EMV, and a digital conformance suite — live, on Wind
 ## Tests — digital conformance
 
 A separate Tests tab runs a digital conformance suite over the open capture: the ISO/IEC 10373-6 methods and the EMVCo
-Contactless Level 1 test plan, a FeliCa (NFC-F) group and a beyond-spec exception group, 113 cases shown as sections
+Contactless Level 1 test plan, a FeliCa (NFC-F) group and a beyond-spec exception group, 114 cases shown as sections
 (ISO/IEC 10373-6, EMVCo, FeliCa and Exception handling), each with a pass / fail / not-seen / active-test summary. Cases are titled in our own words with the official clause and test-case references, because the
 procedures themselves are copyrighted.
 

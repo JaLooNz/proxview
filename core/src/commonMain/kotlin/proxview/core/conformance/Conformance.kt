@@ -84,6 +84,7 @@ private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     "EXC-PCD-CRC" to (Actor.PCD to "wrong checksum from the card; ISO/IEC 14443-4 §7.5.5"),
     "EXC-PCD-BLOCKNUM" to (Actor.PCD to "wrong block number from the card; ISO/IEC 14443-4 §7.5.3"),
     "EXC-PCD-WTXM" to (Actor.PCD to "beyond spec: reserved WTXM; ISO/IEC 14443-4 §7.3"),
+    "EXC-PCD-FWT" to (Actor.PCD to "answer after the frame waiting time without S(WTX); ISO/IEC 14443-4 §7.2, EMV CL Book D FWT"),
     "EXC-PCD-CHAIN" to (Actor.PCD to "beyond spec: answer over 256 (or 65536) bytes and status; ISO/IEC 7816-4"),
     "EXC-PCD-ALIVE" to (Actor.PCD to "robustness: the reader reacts within the longest waiting time (FWI 14)"),
     "EXC-PCD-SOUND" to (Actor.PCD to "robustness: the reader's later frames keep checksum, parity and FSC"),
