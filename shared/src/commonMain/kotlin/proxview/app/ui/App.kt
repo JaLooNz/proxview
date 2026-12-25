@@ -64,6 +64,7 @@ fun App(state: AppState, dark: Boolean = isSystemInDarkTheme()) {
                                     Tab.CARDS -> CardsScreen(state)
                                     Tab.APDUS -> ApdusScreen(state)
                                     Tab.TIMELINE -> TimelineScreen(state)
+                                    Tab.TESTS -> ConformanceScreen(state)
                                     Tab.FILES -> FilesScreen(state)
                                     Tab.LOG -> LogScreen(state)
                                 }

@@ -26,8 +26,10 @@ All of it is in `core/src/commonMain`, a program without a user interface can us
 | Trace | `TraceParser`, `FrameDecoder`, `FrameReader`, `FrameSegments`, `ModulationRules`, `PhaseRules` | records to frames with type A / B / F, name, CRC, parity, what is in them, which bytes are framing and which payload, how it was modulated |
 | APDU | `ApduAssembler`, `ApduDecoder`, `Command`, `Tlv` | blocks to APDUs, commands with class, P1 and P2 of ISO/IEC 7816-4, GlobalPlatform and EMV, status words, TLV, the values a card asks for in PDOL and CDOL |
 | Timing | `TimingRules`, `FieldRules`, `TimingWindow` | when a frame was allowed to start, for ISO/IEC 14443 and EMV |
+| Conformance | `Conformance` | the digital conformance tests of ISO/IEC 10373-6 and the EMVCo Contactless L1 test plan over a capture, with a verdict each |
 | Live view | `CaptureModel`, `Timeline` | rows for lists, bars for the timeline, what is visible, what was tapped |
-| Logging | `CaptureStore`, `CaptureFile`, `Session`, `TransactionSplitter`, `Export` | the file that grows with the capture, sessions, CSV, text, JSON lines |
+| Replay | `Replay`, `ReplayStep` | a capture to a replay script: the APDU exchanges with their gaps, for a simulated card |
+| Logging | `CaptureStore`, `CaptureFile`, `Session`, `TransactionSplitter`, `Export` | the file that grows with the capture, sessions, CSV, text, JSON lines, replay script |
 | Sharing | `Sharer`, `SharePage`, `QrCode` | AirDrop and others behind one interface, the page in the local network |
 
 Rules for it:

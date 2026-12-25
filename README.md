@@ -37,6 +37,9 @@ fit in its memory. There is no live view, RF field, battery or higher bit rate. 
 - **Timeline**: a bar for each frame and each APDU, reader above, card below. Boxes show when the next frame was allowed to start. Tap
   a bar to go to it. Drag to move, hold first to move at a tenth of the speed, zoom with two fingers or the wheel, drag
   the strip below to go anywhere in the capture.
+- **Tests**: the digital conformance tests of ISO/IEC 10373-6 and the EMVCo Contactless Level 1 test plan, run over the open
+  capture: checksum, parity, anticollision, activation, the block protocol and the frame waiting and guard times. A sniffer
+  only listens, so a test that needs a chosen frame sent (a wrong CRC, a frame too early) is marked as needing an active test.
 - **Files**: each capture is written to a `.trace` file as it comes. The desktop client reads it with `trace load`. Export as frame
   list (CSV), text or a JSON object a line.
 - **Recording**: by button, or by itself as soon as the device is connected; it then connects again when the link breaks. The start time is in the

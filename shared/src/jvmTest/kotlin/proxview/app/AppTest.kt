@@ -206,6 +206,10 @@ class AppTest {
         state.goToFrame(row.key)
         picture("3-frame")
 
+        state.tab = Tab.TESTS
+        waitForIdle()
+        picture("8-tests")
+
         for (tab in Tab.entries) {
             state.tab = tab
             waitForIdle()

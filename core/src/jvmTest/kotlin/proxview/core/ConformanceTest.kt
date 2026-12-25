@@ -1,0 +1,60 @@
+package proxview.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import proxview.core.conformance.Conformance
+import proxview.core.conformance.Suite
+import proxview.core.conformance.Verdict
+import proxview.core.live.CaptureModel
+
+/** The digital conformance tests over recordings of real cards. See resources/README.md */
+class ConformanceTest {
+    private fun eval(name: String) = Conformance.evaluate(CaptureModel().apply {
+        add(resource("recorded/$name.trace")); finish()
+    })
+
+    private fun one(results: List<proxview.core.conformance.TestResult>, id: String) = results.first { it.id == id }
+
+    @Test
+    fun bothSuitesAlwaysListed() {
+        val r = eval("hf_visa_apple_transit_bypass")
+        assertTrue(r.any { it.suite == Suite.ISO })
+        assertTrue(r.any { it.suite == Suite.EMV })
+        // the catalogue is the same set of ids for every capture
+        val r2 = eval("hf_mfdes_sniff")
+        assertEquals(r.map { it.id }.toSet(), r2.map { it.id }.toSet())
+    }
+
+    @Test
+    fun realPaymentPasses() {
+        val r = eval("hf_visa_apple_transit_bypass")
+        // a clean real payment: no CRC or timing failures
+        assertEquals(Verdict.PASS, one(r, "ISO-FRAME-CRC").verdict)
+        assertEquals(Verdict.PASS, one(r, "ISO-AC-BCC").verdict)
+        assertEquals(Verdict.PASS, one(r, "EMV-ACT-L4").verdict)
+        assertEquals(Verdict.PASS, one(r, "EMV-TX-DECISION").verdict)
+        assertTrue(r.none { it.verdict == Verdict.FAIL })
+    }
+
+    @Test
+    fun typeBRecognisedForConformance() {
+        val r = eval("hf_14b_cryptorf_select")
+        assertEquals(Verdict.PASS, one(r, "ISO-AC-ATQB").verdict)
+        assertEquals(Verdict.NOT_OBSERVED, one(r, "ISO-AC-ATQA").verdict)
+    }
+
+    @Test
+    fun activeOnlyAlwaysPresent() {
+        val r = eval("hf_mfdes_sniff")
+        assertTrue(r.any { it.verdict == Verdict.ACTIVE_ONLY })
+        // frame-error reaction cannot be judged from a capture
+        assertEquals(Verdict.ACTIVE_ONLY, one(r, "ISO-FRAME-ERR").verdict)
+    }
+
+    @Test
+    fun summaryCountsAddUp() {
+        val r = eval("hf_seos_sniff_fc54_cn64001")
+        assertEquals(r.size, Conformance.summary(r).values.sum())
+    }
+}

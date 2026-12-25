@@ -37,7 +37,7 @@ import proxview.core.transport.DeviceRef
 import proxview.core.transport.LinkKind
 import proxview.core.transport.LinkProvider
 
-enum class Tab(val label: String) { FRAMES("Frames"), CARDS("Cards"), APDUS("APDUs"), TIMELINE("Timeline"), FILES("Files"), LOG("Log") }
+enum class Tab(val label: String) { FRAMES("Frames"), CARDS("Cards"), APDUS("APDUs"), TIMELINE("Timeline"), TESTS("Tests"), FILES("Files"), LOG("Log") }
 
 class LogLine(val stamp: String, val text: String, val warning: Boolean)
 
