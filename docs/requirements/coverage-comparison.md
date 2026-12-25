@@ -2,7 +2,7 @@
 
 A cross-reference of the four decoded specs: what each covers, whose device it tests, which layer,
 and how their requirements differ. Built from the per-spec digests in this folder
-(`picc-digital.md`, `pcd-l1-tmae.md`, `pcd-analogue.md`, `iso10373-6.md`); official IDs are bare
+(`emv-picc-digital.md`, `emv-pcd-l1-tmae.md`, `emv-pcd-analogue.md`, `iso-10373-6.md`); official IDs are bare
 references, no spec text is reproduced.
 
 ## State-machine diagrams
@@ -11,13 +11,13 @@ The protocol state machines the test families walk (all render on GitHub):
 
 | Diagram | Side | Where |
 |---|---|---|
-| Type A card states (CA families) | PICC | [picc-digital.md#sm-a](picc-digital.md#sm-a) |
-| Type B card states (CB families) | PICC | [picc-digital.md#sm-b](picc-digital.md#sm-b) |
-| Block protocol (CC families) | both | [picc-digital.md#sm-block](picc-digital.md#sm-block) |
-| EMV polling & activation | PCD→PICC | [picc-digital.md#sm-emv-poll](picc-digital.md#sm-emv-poll) |
-| PCD activation & protocol (Annex H) | PCD | [iso10373-6.md#sm-pcd](iso10373-6.md#sm-pcd) |
-| Reader error recovery / WTX | PCD | [iso10373-6.md#sm-pcd-recovery](iso10373-6.md#sm-pcd-recovery) |
-| Type A activation sequence | both | [iso10373-6.md#sm-seq-a](iso10373-6.md#sm-seq-a) |
+| Type A card states (CA families) | PICC | [emv-picc-digital.md#sm-a](emv-picc-digital.md#sm-a) |
+| Type B card states (CB families) | PICC | [emv-picc-digital.md#sm-b](emv-picc-digital.md#sm-b) |
+| Block protocol (CC families) | both | [emv-picc-digital.md#sm-block](emv-picc-digital.md#sm-block) |
+| EMV polling & activation | PCD→PICC | [emv-picc-digital.md#sm-emv-poll](emv-picc-digital.md#sm-emv-poll) |
+| PCD activation & protocol (Annex H) | PCD | [iso-10373-6.md#sm-pcd](iso-10373-6.md#sm-pcd) |
+| Reader error recovery / WTX | PCD | [iso-10373-6.md#sm-pcd-recovery](iso-10373-6.md#sm-pcd-recovery) |
+| Type A activation sequence | both | [iso-10373-6.md#sm-seq-a](iso-10373-6.md#sm-seq-a) |
 
 ## 1. The four suites at a glance
 
@@ -50,17 +50,17 @@ and is the method both EMVCo sides build on.
 | EMD (electromagnetic disturbance) | ✓(a) 7.2.2 | — | — | — | N |
 | Resonance / antenna loading | ✓(a) 7.2.4/7.2.5 | — | — | — | N |
 | Bit rate / bit coding (106 kbit/s) | ✓(d) | inside CA/CB basic | ✓ TA14x/TB14x | — | Y (from trace) |
-| [Type A anticollision state machine](picc-digital.md#sm-a) | ✓(d) G.3.3/4 | ✓ CA116–118 | — | — | Y |
-| [Type B anticollision / ATTRIB](picc-digital.md#sm-b) | ✓(d) G.4.4–6 | ✓ CB116 | — | — | Y |
+| [Type A anticollision state machine](emv-picc-digital.md#sm-a) | ✓(d) G.3.3/4 | ✓ CA116–118 | — | — | Y |
+| [Type B anticollision / ATTRIB](emv-picc-digital.md#sm-b) | ✓(d) G.4.4–6 | ✓ CB116 | — | — | Y |
 | REQA/REQB handling | ✓(d) | ✓ CA130/CB130 | — | — | Y |
 | RATS / ATS / PPS | ✓(d) G.3.6 | ✓ CA120–122 | — | — | Y |
 | FSD / FSC / max frame size | ✓(d) G.3.7/G.4.7 | ✓ CC110/CC120 | — | — | Y |
 | CID / NAD handling | ✓(d) G.5.4/5 | ✓ (CC families) | — | — | Y |
-| [Block protocol I/R/S, chaining](picc-digital.md#sm-block) | ✓(d) G.5.2 | ✓ CC101–245 | — | — | Y |
-| [Error detection / recovery (bad CRC, out-of-state)](iso10373-6.md#sm-pcd-recovery) | ✓(d) G.5.3 | ✓ CA2xx/CB2xx/CC2xx | — | — | Y (driven) / ~ |
+| [Block protocol I/R/S, chaining](emv-picc-digital.md#sm-block) | ✓(d) G.5.2 | ✓ CC101–245 | — | — | Y |
+| [Error detection / recovery (bad CRC, out-of-state)](iso-10373-6.md#sm-pcd-recovery) | ✓(d) G.5.3 | ✓ CA2xx/CB2xx/CC2xx | — | — | Y (driven) / ~ |
 | S(WTX) / waiting-time extension | ✓(d) H.4.3 | ✓ CC207 | — | — | Y |
 | Frame-delay / guard / start-up times (budget) | ✓(d) G.1.7/G.3.8 | ✓ CA001/CA010/CB010/CB015/CB021 | ✓ TAB117/TA14x (analog) | — | Y |
-| [Polling sequence & cadence](picc-digital.md#sm-emv-poll) | ✓(d) G.3.2/H.4.2 | ✓ CC001 | ✓ TAB115/116 | — | Y |
+| [Polling sequence & cadence](emv-picc-digital.md#sm-emv-poll) | ✓(d) G.3.2/H.4.2 | ✓ CC001 | ✓ TAB115/116 | — | Y |
 | PICC reset / re-activation | ✓(d) | ✓ CA233/CB233/CC233 | — | — | ~ |
 | EMV transaction (PPSE → GPO → AC decision) | — | ✓ CC001 + EMV books | — | — | Y |
 | Terminal **timing-measurement accuracy** | — | — | — | ✓ PA001.xy | ~ (bench side only) |
