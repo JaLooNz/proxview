@@ -16,7 +16,7 @@ enum class ExportFormat(val extension: String, val mime: String, val label: Stri
     CSV("csv", "text/csv", "Frame list, CSV"),
     TEXT("txt", "text/plain", "Frames and APDUs, text"),
     /** Only of a file that is one, see [Session] */
-    SESSION(Session.EXTENSION, "application/octet-stream", "ProxView session, with note and log"),
+    SESSION(Session.EXTENSION, "application/octet-stream", "ProxView session, with note, log and RF field"),
     JSON("jsonl", "application/x-ndjson", "A JSON object for each frame"),
 }
 
