@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -48,6 +50,21 @@ import proxview.core.trace.hex
 
 private val mono = FontFamily.Monospace
 
+/** Filters to tap. The words can be typed as well */
+private enum class Chip(val label: String, val word: String, val group: Int, val phase: Phase? = null) {
+    ACTIVATION("Activation", "ACTIVATION", 0, Phase.ACTIVATION),
+    PROTOCOL("Part 4", "PART4", 0, Phase.PROTOCOL),
+    READER("Reader", "READER", 1),
+    CARD("Card", "CARD", 1),
+    A("A", "TYPE:A", 2),
+    B("B", "TYPE:B", 2),
+    F("FeliCa", "TYPE:F", 2),
+    LATE("Outside limits", "LATE", 3),
+    CRC("CRC errors", "CRC", 3),
+    RATE("Bit rate changes", "RATE", 3),
+    FIELD("RF field", "FIELD", 3),
+}
+
 private fun ms(us: Double): String {
     val t = (us + 0.5).toLong()
     return "${t / 1000}.${(t % 1000).toString().padStart(3, '0')}"
@@ -70,20 +87,39 @@ private fun Scrolling(state: AppState, list: LazyListState, size: Int, index: ()
 @Composable
 fun FramesScreen(state: AppState) {
     var filter by remember { mutableStateOf("") }
-    LaunchedEffect(state.jump) { if (state.jump > 0) filter = "" }
-    val words = filter.trim().uppercase().split(' ').filter { it.isNotEmpty() }
-    val shown = if (words.isEmpty()) state.rows else state.rows.filter { r -> r is LiveRow.FrameRow && words.all { matches(r, it) } || r is LiveRow.FieldRow && words == listOf("FIELD") }
+    var chips by remember { mutableStateOf(emptySet<Chip>()) }
+    LaunchedEffect(state.jump) {
+        if (state.jump > 0) {
+            filter = ""
+            chips = emptySet()
+        }
+    }
+    val words = filter.trim().uppercase().split(' ').filter { it.isNotEmpty() } + chips.map { it.word }
+    val shown = if (words.isEmpty()) state.rows else state.rows.filter { r -> r is LiveRow.FrameRow && words.all { matches(r, it) } || r is LiveRow.FieldRow && "FIELD" in words }
     val list = rememberLazyListState()
     Scrolling(state, list, shown.size) { state.rows.indexOfFirst { it.key == state.selectedFrame } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), label = { Text("Filter: bytes, a name, type:B, reader, card, late, rate, field, crc") }, singleLine = true)
+            OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), placeholder = { Text("Filter: bytes or a name") }, singleLine = true)
             if (state.sniffing) CheckRow("Follow", state.follow) { state.follow = it }
         }
         if (shown.isEmpty()) {
             Text(if (state.sniffing && state.single) "The frames come after Stop." else if (state.sniffing) "Nothing yet. Frames show up after the reader's first polling command." else "No frames", Modifier.padding(16.dp))
         }
-        if (state.model.phases.isNotEmpty()) Row(Modifier.padding(horizontal = 12.dp, vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) { for (p in Phase.entries) PhaseMark(p) }
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (c in Chip.entries) {
+                // one of a group, two of them would leave nothing
+                val on = c in chips
+                val ground = c.phase?.let(LocalMarks.current.phases::getValue)
+                FilterChip(
+                    on,
+                    { chips = chips.filter { it.group != c.group }.toSet() + if (on) emptySet() else setOf(c) },
+                    { Text(c.label, fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else null) },
+                    // these two are the legend of the list as well
+                    colors = if (ground == null) FilterChipDefaults.filterChipColors() else FilterChipDefaults.filterChipColors(containerColor = ground, selectedContainerColor = ground),
+                )
+            }
+        }
         LazyColumn(Modifier.fillMaxSize(), state = list) {
             items(shown, key = { it.key }) { row ->
                 when (row) {
@@ -141,6 +177,8 @@ private fun matches(r: LiveRow.FrameRow, word: String): Boolean {
         word.startsWith("TYPE:") -> word.drop(5).let { it == f.type.letter.toString() || it == "C" && f.type == CardType.F }
         word == "READER" -> !f.response
         word == "CARD" -> f.response
+        word == "ACTIVATION" -> r.phase == Phase.ACTIVATION
+        word == "PART4" -> r.phase == Phase.PROTOCOL
         word == "LATE" -> r.late
         word == "RATE" -> r.modulation.change != null
         word == "CRC" -> f.crc == CrcState.BAD

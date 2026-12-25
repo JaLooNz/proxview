@@ -115,7 +115,6 @@ private fun ShareDialog(state: AppState, name: String, close: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (f in ExportFormat.entries) {
-                    if (f == ExportFormat.SESSION && !name.endsWith(Session.EXTENSION)) continue
                     CheckRow("${f.label} (.${f.extension})", f in formats) { on -> formats = if (on) formats + f else formats - f }
                 }
                 Text("The files have all bytes of the cards in them, card numbers as well.", Modifier.padding(vertical = 8.dp), color = LocalMarks.current.warning)

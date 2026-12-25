@@ -8,7 +8,7 @@ interface CaptureFile {
 }
 
 /** Captures and sessions, other files of the folder are none of ours. */
-fun isOurs(name: String) = name.endsWith(".trace") || name.endsWith(".${Session.EXTENSION}")
+fun isOurs(name: String) = name.endsWith(".trace") || name.endsWith(".${Session.EXTENSION}") || name.endsWith(".${FieldFile.EXTENSION}")
 
 data class StoredCapture(val name: String, val size: Long, val modifiedMs: Long)
 

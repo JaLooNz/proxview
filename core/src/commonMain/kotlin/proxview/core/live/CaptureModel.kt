@@ -99,7 +99,7 @@ class CaptureModel(
     private val text = ApduDecoder(showCardNumbers)
     private val timing = TimingRules()
     private val reader = FrameReader()
-    private val modulations = ModulationRules()
+    private val modulations = ModulationRules(exact)
     private var nextKey = 0
 
     private class Ready(val frame: Frame, val limits: List<TimingWindow>, val segments: List<Segment>, val text: FrameText, val modulation: Modulation, val phase: Phase?, val gap: Long?)
@@ -126,6 +126,8 @@ class CaptureModel(
         val out = parser.parse(records).map(decoder::decode)
         for (f in out) add(f)
         if (rows.size > limit) trim()
+        // a reader without a card fills one line only, but many bars
+        if (frameBars.size > 2 * limit) forget(frameBars[limit / 2].start)
         return out
     }
 
@@ -213,14 +215,16 @@ class CaptureModel(
 
     /**
      * Changes of the field, from the device or a session. `raw`: with the 32 bit time of the device. What a reader does
-     * between polling commands without an answer is counted with them.
+     * between polling commands without an answer is counted with them. Returns them with the time of the capture
      */
-    fun addField(changes: List<FieldChange>, raw: Boolean = true) {
+    fun addField(changes: List<FieldChange>, raw: Boolean = true): List<FieldChange> {
+        val out = ArrayList<FieldChange>()
         for (c in changes) {
             val at = if (raw) unwrap(c.at) else c.at
             val change = c.copy(at = at)
             end = maxOf(end, at)
             field += change
+            out += change
             if (frames == 0 && field.size == 1) start = at
             val before = turned
             // a step: for the timeline
@@ -253,6 +257,7 @@ class CaptureModel(
             }
         }
         if (field.size > limit) field.subList(0, limit / 10).clear()
+        return out
     }
 
     /** The time of the device starts over after 316 s: the one closest to the last frame or change. */
@@ -281,9 +286,14 @@ class CaptureModel(
         pollsAt -= n
         if (pollsAt < 0) polls = null
         val first = (rows.firstOrNull { it is Row.FrameRow } as? Row.FrameRow)?.frame?.start ?: return
-        start = first
         val old = apdus.indexOfFirst { it.apdu.start >= first }
         if (old > 0) apdus.subList(0, old).clear()
+        forget(first)
+    }
+
+    /** What the timeline has from before `first`. */
+    private fun forget(first: Long) {
+        start = first
         frameBars.subList(0, frameBars.indexOfFirst { it.start >= first }.coerceAtLeast(0)).clear()
         rateChanges.removeAll { it.at < first }
         // one before it: how it was then

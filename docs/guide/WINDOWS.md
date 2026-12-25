@@ -34,8 +34,8 @@ and no RF field. It ends by itself when its memory is full. The times of type B 
 ## Frames
 
 Each line is a frame: who sent it, its type (A, B or FeliCa, also called type C), its name, when. Below it the gap before it, how long it took, and its
-modulation, which follows from the type and the agreed bit rate and is not measured. The filter `type:B` shows one type,
-`rate` the frames where the bit rate changes, which are marked like `106k → 424k`. Bytes of the framing are grey, the payload has a light
+modulation, which follows from the type and the agreed bit rate and is not measured. The buttons above the list
+filter it: a phase, a side, a type, what is outside the limits, changes of the bit rate (marked like `106k → 424k`) or the RF field. Bytes of the framing are grey, the payload has a light
 ground, and an APDU in it a colour for each part. Click a frame for what it says, its parts, and the time limits of ISO/IEC 14443 and EMV.
 
 Frames
@@ -99,9 +99,9 @@ Show frames: the blocks it came in
 
 **RF field:** with the firmware `fullimage-live-field.elf` the lane at the bottom shows the steps of the reader's field and where it was off. The heights compare
 within a capture only: they change with the place of the antenna and are no field strength. The list has a
-line when it comes or goes; between polling commands without an answer that is only counted. A `.trace` file has no place for it, *Save session* keeps it.
+line when it comes or goes; between polling commands without an answer that is only counted. A `.trace` file has no place for it, the app keeps it in a `.field` file next to it. To send both, share or save a session.
 
-| The field in the list, filter `field` | On the timeline | Off times against the limits |
+| The field in the list, button *RF field* | On the timeline | Off times against the limits |
 |---|---|---|
 | ![The field in the list](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-frames.png) | ![On the timeline](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-timeline.png) | ![Off times against the limits](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/field-limits.png) |
 

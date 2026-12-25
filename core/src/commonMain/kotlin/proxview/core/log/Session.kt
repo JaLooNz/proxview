@@ -39,7 +39,7 @@ class Session(
             put("apdu", apdu)
             put("lost-frames", lostFrames)
             put("lost-packets", lostPackets)
-            put("field", field.joinToString(" ") { "${it.at}:${if (it.on) 1 else 0}:${it.level}" })
+            put("field", field.joinToString(" ", transform = FieldFile::line))
             for (l in log) put(if (l.warning) "warning" else "log", "${l.stamp} ${l.text}")
             append("trace-bytes=").append(trace.size).append("\n\n")
         }
@@ -88,13 +88,8 @@ class Session(
                 data.copyOfRange(p, p + n), map["capture"] ?: "", map["note"] ?: "", map["tab"] ?: "", span?.let { it[0] to it[1] },
                 map["frame"]?.toIntOrNull(), map["apdu"]?.toIntOrNull(),
                 map["lost-frames"]?.toLongOrNull() ?: 0, map["lost-packets"]?.toLongOrNull() ?: 0, log,
-                map["field"]?.split(' ')?.mapNotNull(::change) ?: emptyList(),
+                map["field"]?.split(' ')?.mapNotNull(FieldFile::change) ?: emptyList(),
             )
-        }
-
-        private fun change(s: String): FieldChange? {
-            val p = s.split(':').mapNotNull { it.toLongOrNull() }
-            return if (p.size == 3) FieldChange(p[0], p[1] != 0L, p[2].toInt()) else null
         }
 
         private fun escape(s: String) = s.replace("\\", "\\\\").replace("\r", "").replace("\n", "\\n")

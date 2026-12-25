@@ -11,7 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.swipe
@@ -228,6 +228,34 @@ class AppTest {
 
     /** Records without a button, cuts, and connects again after the link broke. */
     /** One type at a time, the frames at the end. */
+    @Test
+    fun fieldIsKeptNextToTheTrace() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val platform = TestPlatform()
+        val state = AppState(platform, CoroutineScope(OneAtATime()))
+        setContent { App(state) }
+        onNodeWithText("Test device").performClick()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
+        waitForIdle()
+        onNodeWithText("Start").performClick()
+        waitUntil(timeoutMillis = 5000) { state.model.frames > 20 }
+        state.field(listOf(FieldChange(100, true, 500), FieldChange(90_000, false, 7)))
+        onNodeWithText("Stop").performClick()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
+        waitForIdle()
+        val name = state.title
+        val field = state.model.field.toList()
+        assertEquals(2, field.size)
+        // not a capture of its own
+        assertEquals(1, state.files.size)
+        state.closeCapture()
+        state.open(name)
+        waitForIdle()
+        assertEquals(field, state.model.field)
+        state.delete(name)
+        waitForIdle()
+        assertTrue(platform.store.list().isEmpty())
+    }
+
     @Test
     fun olderHardware() = runDesktopComposeUiTest(width = 420, height = 860) {
         val platform = TestPlatform()
@@ -486,7 +514,7 @@ class AppTest {
         waitForIdle()
         onNodeWithText("RF field on", substring = true).assertExists()
         picture("phases-frames")
-        onNodeWithText("Filter: bytes, a name, type:B, reader, card, late, rate, field, crc").performTextInput("field")
+        onNodeWithText("RF field").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("EMV reset: 5.1 ms to 10.0 ms \u2713").assertExists()
         onNodeWithText("EMV reset: 5.1 ms to 10.0 ms \u2717").assertExists()
@@ -501,9 +529,14 @@ class AppTest {
         waitForIdle()
         assertEquals(Tab.TIMELINE, state.tab)
         // the same capture again keeps it
+        val place = state.span
+        state.toggleApdu(state.apdus[1].key)
+        state.span = place
         state.chooseCardNumbers(true)
         waitForIdle()
         assertEquals(field, state.model.field)
+        assertEquals(place, state.span)
+        assertEquals(state.apdus[1].key, state.selectedApdu)
     }
 
     @Test

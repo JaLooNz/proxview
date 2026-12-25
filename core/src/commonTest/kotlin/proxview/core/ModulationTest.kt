@@ -65,6 +65,27 @@ class ModulationTest {
         assertEquals(2, (m.rows[8] as Row.PollRow).count)
     }
 
+    /** The capture began after the agreement, or missed it. */
+    @Test
+    fun lengthTellsTheRate() {
+        fun long(n: Int, shift: Int) = (n * 9 + 1) * 128L shr shift
+        val r = ModulationRules()
+        val hex = "0200A4040000112233445566"
+        assertEquals("ASK 100% 424k", r.next(frame(CardType.A, false, "I-block", hex, long(12, 2))).short)
+        // a card's frame has 40 etu more
+        assertEquals("BPSK 848k", r.next(frame(CardType.A, true, "I-block", hex + hex, long(24, 3) + 640)).short)
+        // too short to tell: as before
+        assertEquals("ASK 100% 424k", r.next(frame(CardType.A, false, "R(ACK)", "A20000", 999)).short)
+        // no more bits for the length: it says nothing
+        assertEquals("ASK 100% 424k", r.next(frame(CardType.A, false, "I-block", "00".repeat(100), (100 * 9 + 1) * 128L)).short)
+        // times that are estimates
+        assertEquals("ASK 10% 106k", ModulationRules(exact = false).next(frame(CardType.B, false, "I-block", hex, 3000)).short)
+        // pauses between the characters of type B
+        val b = ModulationRules()
+        assertEquals("ASK 10% 212k", b.next(frame(CardType.B, false, "I-block", hex, (12 * 10 + 22) * 64L)).short)
+        assertEquals("ASK 10% 212k", b.next(frame(CardType.B, false, "I-block", hex, (12 * 16 + 22) * 64L)).short)
+    }
+
     @Test
     fun felica() {
         val r = ModulationRules()

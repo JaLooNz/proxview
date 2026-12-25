@@ -6,6 +6,7 @@ import kotlin.test.assertTrue
 import proxview.core.live.CaptureModel
 import proxview.core.live.FieldChange
 import proxview.core.live.Row
+import proxview.core.log.FieldFile
 import proxview.core.log.Session as Saved
 import proxview.core.trace.Phase
 import proxview.core.trace.unhex
@@ -170,5 +171,33 @@ class FieldTest {
         s2.reader("0200B0000010", 100_000)
         m2.add(s2.out)
         assertEquals(null, (m2.rows.last() as Row.FrameRow).phase)
+    }
+
+    @Test
+    fun file() {
+        val c = listOf(FieldChange(0, true, 520), FieldChange(5_000_000_000, false, 7))
+        assertEquals("hf-1.field", FieldFile.nameFor("hf-1.trace"))
+        assertEquals(c, FieldFile.read(FieldFile.write(c)))
+        // the app was ended while it wrote
+        assertEquals(c, FieldFile.read(FieldFile.write(c) + "77:1:".encodeToByteArray()))
+        assertTrue(FieldFile.read(byteArrayOf(-1, 0, 10, 58, 58)).isEmpty())
+    }
+
+    /** A night with a reader and no card: one line, and no more bars than there is room for. */
+    @Test
+    fun longPolling() {
+        val m = CaptureModel(limit = 100)
+        val s = Session()
+        repeat(2000) {
+            s.out = ByteArray(0)
+            s.poll("52", 200_000)
+            m.addField(listOf(FieldChange(s.t - 70_000, true, 5), FieldChange(s.t + 20_000, false, 5)).map { c -> c.copy(at = c.at and 0xFFFFFFFFL) })
+            m.add(s.out)
+        }
+        m.finish()
+        assertEquals(2000, m.frames)
+        assertTrue(m.rows.size < 5, "${m.rows.size}")
+        assertTrue(m.frameBars.size <= 201 && m.fieldTimes.size < 500 && m.field.size <= 100, "${m.frameBars.size} ${m.fieldTimes.size}")
+        assertEquals(m.frameBars.first().start, m.start)
     }
 }

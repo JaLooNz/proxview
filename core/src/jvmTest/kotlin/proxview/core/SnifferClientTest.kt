@@ -82,7 +82,9 @@ private class Recorder : CaptureListener {
         bytes += records
         model.add(records)
     }
-    override fun field(changes: List<FieldChange>) = model.addField(changes)
+    override fun field(changes: List<FieldChange>) {
+        model.addField(changes)
+    }
     override fun message(text: String) = model.note(text)
     override fun signal(state: SignalState) {
         signal = state

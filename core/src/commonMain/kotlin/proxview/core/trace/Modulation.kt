@@ -1,5 +1,8 @@
 package proxview.core.trace
 
+import kotlin.math.ln
+import kotlin.math.roundToInt
+
 /**
  * How a frame was sent. It follows from the type, the side and the bit rate as the standards have it, the device does not
  * measure it for a trace. `kbit`: null if it is not known. `change`: from which bit rate to which, if this side sent the
@@ -37,8 +40,11 @@ class Modulation(val type: CardType, val response: Boolean, val kbit: Int?, val 
     private val fast get() = kbit != null && kbit > 106
 }
 
-/** The bit rates that reader and card agree on. Give it every frame in order. */
-class ModulationRules {
+/**
+ * The bit rates that reader and card agree on. A capture can miss that: the length of a frame tells it as well. `exact`:
+ * the lengths can be trusted. Give it every frame in order.
+ */
+class ModulationRules(private val exact: Boolean = true) {
     private var reader: Int? = 0            // 106 kbit/s shifted by it
     private var card: Int? = 0
     private var asked: Pair<Int, Int>? = null
@@ -68,6 +74,11 @@ class ModulationRules {
                 else -> null
             }
         }
+        if (exact && good && f.name !in START && !before4(f)) measured(f)?.let { m ->
+            val told = if (f.response) card else reader
+            // only faster than agreed on: characters of type B can have pauses between them, that looks slower than it is
+            if (told == null || m > told) if (f.response) card = m else reader = m
+        }
         val rate = if (f.response) card else reader
         if (f.response && good && f.name != "") {
             asked?.let { (r, c) ->
@@ -82,6 +93,20 @@ class ModulationRules {
             card = null
         }
         return rate?.let { 106 shl it }
+    }
+
+    /** Before the block protocol, and the agreement itself: always 106 kbit/s */
+    private fun before4(f: Frame) = f.name in setOf("HLTA", "HLTB", "ATS", "PPS", "PPS response", "ATQB", "ATTRIB", "ATTRIB response")
+
+    /** 106 kbit/s shifted by this, null if the frame is too short to tell. The begin and end of a card's frame are not in it */
+    private fun measured(f: Frame): Int? {
+        val n = f.data.size
+        if (n < (if (f.response) 8 else 4)) return null
+        val at106 = (if (f.type == CardType.A) n * 9 + 1 else n * 10 + 22) * 128L
+        val length = f.end - f.start
+        // the device has no more bits for it: put in for 106 kbit/s
+        if (length <= 0 || length == at106 && at106 >= 0xFFFF) return null
+        return (ln(at106.toDouble() / length) / ln(2.0)).roundToInt().takeIf { it in 0..3 }
     }
 
     private companion object {

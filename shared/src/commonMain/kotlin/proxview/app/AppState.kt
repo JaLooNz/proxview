@@ -24,6 +24,7 @@ import proxview.core.live.Timeline
 import proxview.core.log.CaptureFile
 import proxview.core.log.Export
 import proxview.core.log.ExportFormat
+import proxview.core.log.FieldFile
 import proxview.core.log.Session
 import proxview.core.log.StoredCapture
 import proxview.core.log.TransactionSplitter
@@ -106,7 +107,9 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     private var part: CaptureFile? = null
     var error by mutableStateOf<String?>(null)
     private var stateJob: Job? = null
+    private var fieldTold = false
     private var file: CaptureFile? = null
+    private var fieldFile: CaptureFile? = null
 
     // ---- what is shown
     var selectedFrame by mutableStateOf<Int?>(null)
@@ -306,6 +309,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             platform.store.create(name)
         }
         splitter = if (cut) TransactionSplitter(cutPause) else null
+        fieldTold = false
         lostFrames = 0
         lostPackets = 0
         signal = SignalState()
@@ -373,8 +377,18 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     override fun message(text: String) = note(text)
 
     override fun field(changes: List<FieldChange>) {
-        model.addField(changes)
+        val all = model.addField(changes)
         version++
+        if (file == null && fieldFile == null) return
+        try {
+            val f = fieldFile ?: platform.store.create(FieldFile.nameFor(title)).also { fieldFile = it }
+            f.append(FieldFile.write(all))
+        } catch (e: Exception) {
+            // said once, the frames matter more
+            if (fieldTold) return
+            fieldTold = true
+            model.note("The RF field cannot be saved: ${e.message}", true)
+        }
     }
 
     override fun signal(state: SignalState) {
@@ -400,6 +414,8 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         version++
         file?.close()
         file = null
+        fieldFile?.close()
+        fieldFile = null
         splitter?.finish()?.let { write(listOf(it)) { "" } }
         splitter = null
         // nobody has to press a button when it goes on by itself, and Android must not end the app meanwhile
@@ -409,7 +425,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         if (error != null) if (goesOn) note(error, true) else fail(error)
         // nothing came, so there is nothing to keep
         if (model.frames == 0 && title.isNotEmpty()) {
-            runCatching { platform.store.delete(title) }
+            remove(title)
             title = ""
         }
         refreshFiles()
@@ -484,7 +500,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
 
     fun chooseCardNumbers(on: Boolean) {
         showCardNumbers = on
-        if (!sniffing && title.isNotEmpty()) open(title)
+        if (!sniffing && title.isNotEmpty()) open(title, keep = true)
     }
 
     // ---------------------------------------------------------------- files
@@ -492,10 +508,11 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     fun refreshFiles() {
         val list = runCatching { platform.store.list() }.getOrDefault(emptyList())
         files.clear()
-        files.addAll(list.sortedByDescending { it.modifiedMs })
+        files.addAll(list.filter { !it.name.endsWith(".${FieldFile.EXTENSION}") }.sortedByDescending { it.modifiedMs })
     }
 
-    fun open(name: String): Job = launch {
+    /** `keep`: the same one again, everything stays where it is */
+    fun open(name: String, keep: Boolean = false): Job = launch {
         if (sniffing) {
             fail("Stop the capture first")
             return@launch
@@ -506,8 +523,8 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             fail("$name is damaged or of a newer version")
             return@launch
         }
-        // a trace has no place for the field: the same one opened again keeps it
-        val field = session?.field ?: if (name == title) model.field.toList() else emptyList()
+        val field = session?.field ?: fieldOf(name)
+        val place = if (keep) Place() else null
         clear(name)
         follow = false
         lostFrames = session?.lostFrames ?: 0
@@ -517,7 +534,28 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         model.finish()
         version++
         tab = if (tab == Tab.FILES) Tab.FRAMES else tab
-        if (session != null) restore(session)
+        if (place != null) place.restore() else if (session != null) restore(session)
+    }
+
+    /** Where the user is in a capture. */
+    private inner class Place {
+        private val frame = rows.indexOfFirst { it.key == selectedFrame }
+        private val apdu = apdus.indexOfFirst { it.key == selectedApdu }
+        private val shown = span
+        private val text = sessionNote
+        private val parts = transactions
+        private val lost = lostFrames to lostPackets
+
+        fun restore() {
+            selectedFrame = rows.getOrNull(frame)?.key
+            selectedApdu = apdus.getOrNull(apdu)?.key
+            span = shown
+            sessionNote = text
+            transactions = parts
+            lostFrames = lost.first
+            lostPackets = lost.second
+            jump++
+        }
     }
 
     private fun restore(s: Session) {
@@ -602,8 +640,16 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
 
     fun delete(name: String): Job = launch {
         platform.store.delete(name)
+        if (!name.endsWith(Session.EXTENSION)) runCatching { platform.store.delete(FieldFile.nameFor(name)) }
         refreshFiles()
     }
+
+    private fun remove(capture: String) {
+        runCatching { platform.store.delete(capture) }
+        runCatching { platform.store.delete(FieldFile.nameFor(capture)) }
+    }
+
+    private fun fieldOf(capture: String) = runCatching { FieldFile.read(platform.store.read(FieldFile.nameFor(capture))) }.getOrDefault(emptyList())
 
     fun pickFile(): Job = launch { platform.pick()?.let { importFile(it.name, it.data) } }
 
@@ -623,7 +669,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         val stored = platform.store.read(name)
         val trace = Session.read(stored)?.trace ?: stored
         val base = name.substringBeforeLast('.')
-        val files = formats.map { SharedFile("$base.${it.extension}", it.mime, if (it == ExportFormat.SESSION) stored else Export.convert(trace, it, base)) }
+        val files = formats.map { SharedFile("$base.${it.extension}", it.mime, if (it == ExportFormat.SESSION) (if (Session.isSession(stored)) stored else Session(trace, capture = name, field = fieldOf(name)).write()) else Export.convert(trace, it, base)) }
         openShare = sharer.share(files)
     }
 
