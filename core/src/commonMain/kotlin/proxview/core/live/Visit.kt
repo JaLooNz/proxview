@@ -100,7 +100,7 @@ internal class VisitRules(private val out: MutableList<Visit>) {
         } else {
             running = true
             asked = null
-            out += Visit(nextKey++, type, id, random, start, f.end, frames = frames, crcErrors = crcErrors, outsideLimits = outside)
+            out += Visit(nextKey++, type, id, random, start, maxOf(start, f.end), frames = frames, crcErrors = crcErrors, outsideLimits = outside)
         }
     }
 
@@ -111,7 +111,7 @@ internal class VisitRules(private val out: MutableList<Visit>) {
             if (running && pending) return
             pending = false
             running = true
-            out += Visit(nextKey++, a.type, "", false, a.start, a.end)
+            out += Visit(nextKey++, a.type, "", false, a.start, maxOf(a.start, a.end))
         }
         val d = a.data
         if (!a.response) {

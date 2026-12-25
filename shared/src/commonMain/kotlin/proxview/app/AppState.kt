@@ -555,6 +555,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         model.add(session?.trace ?: data)
         model.finish()
         version++
+        if (model.foreign) note("$name does not look like ISO/IEC 14443 or FeliCa: probably a recording of another kind of card", true)
         tab = if (tab == Tab.FILES) Tab.FRAMES else tab
         if (place != null) place.restore() else if (session != null) restore(session)
     }

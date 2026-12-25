@@ -115,6 +115,9 @@ class CaptureModel(
 
     var frames = 0
         private set
+    /** Those with a name or a right checksum */
+    var known = 0
+        private set
     var crcErrors = 0
         private set
     var limitsBroken = 0
@@ -123,6 +126,9 @@ class CaptureModel(
         private set
     var end = 0L
         private set
+
+    /** A recording of something else: hardly any frame makes sense. The device records other kinds of cards in the same format */
+    val foreign get() = frames >= 5 && known * 10 < frames
 
     /** Trace records of the device or a file. Returns the frames in them */
     fun add(records: ByteArray): List<Frame> {
@@ -154,13 +160,14 @@ class CaptureModel(
         if (frames++ == 0) start = minOf(f.start, field.firstOrNull()?.at ?: f.start)
         end = maxOf(end, f.end)
         if (f.crc == CrcState.BAD) crcErrors++
+        if (f.name.isNotEmpty() || f.crc == CrcState.OK) known++
         val limits = if (exact) timing.next(f) + fieldRules.next(f) else emptyList()
         if (limits.any { !it.met }) limitsBroken++
         val apdu = assembler.add(f)
         val apduText = apdu?.let(text::decode)
         var apduRow: ApduRow? = null
         if (apdu != null && apduText != null) {
-            val row = ApduRow(nextKey++, apdu, apduText, ApduSegments.of(apdu.data, apdu.response, true), lastApduEnd?.let { apdu.start - it })
+            val row = ApduRow(nextKey++, apdu, apduText, ApduSegments.of(apdu.data, apdu.response, true, apdu.native >= 0), lastApduEnd?.let { apdu.start - it })
             lastApduEnd = apdu.end
             apduRow = row
             apdus += row

@@ -24,9 +24,14 @@ object ApduSegments {
     /**
      * The parts of an APDU, ISO/IEC 7816-4, short or extended length. `complete`: it has all of its bytes, otherwise it is the
      * beginning of a chained one. All of it is payload when it does not fit: a card can take commands of its own.
+     * `native`: it is one of those, with a code or a status in front.
      */
-    fun of(d: ByteArray, response: Boolean, complete: Boolean): List<Segment> {
+    fun of(d: ByteArray, response: Boolean, complete: Boolean, native: Boolean = false): List<Segment> {
         val n = d.size
+        if (native && n > 0) {
+            val first = if (response) Segment(0, 1, ByteRole.STATUS, "Status") else Segment(0, 1, ByteRole.INS, "Command")
+            return if (n == 1) listOf(first) else listOf(first, Segment(1, n, ByteRole.DATA))
+        }
         val payload = if (n == 0) emptyList() else listOf(Segment(0, n, ByteRole.PAYLOAD))
         if (response) {
             if (!complete) return if (n == 0) payload else listOf(Segment(0, n, ByteRole.DATA))
@@ -90,7 +95,7 @@ object FrameSegments {
                 if (pcb and 0x08 != 0 && from < end) framing(from, ++from, "CID")
                 if (f.name == "I-block" && pcb and 0x04 != 0 && from < end) framing(from, ++from, "NAD")
                 if (f.name == "I-block" && place != null) {
-                    for (s in ApduSegments.of(place.soFar, f.response, place.last)) {
+                    for (s in ApduSegments.of(place.soFar, f.response, place.last, place.native >= 0)) {
                         val a = maxOf(s.from - place.offset, 0) + from
                         val b = s.to - place.offset + from
                         if (b > a) out += s.copy(from = a, to = minOf(b, end))

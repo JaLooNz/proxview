@@ -66,11 +66,13 @@ internal object Values {
 
     private val METHODS = mapOf(
         0x00 to "Fail", 0x01 to "Plaintext PIN to the card", 0x02 to "Online PIN", 0x03 to "Plaintext PIN to the card and signature",
-        0x04 to "Enciphered PIN to the card", 0x05 to "Enciphered PIN to the card and signature", 0x1E to "Signature", 0x1F to "None needed",
+        0x04 to "Enciphered PIN to the card", 0x05 to "Enciphered PIN to the card and signature",
+        0x06 to "Face, by the card", 0x07 to "Face, online", 0x08 to "Finger, by the card", 0x09 to "Finger, online", 0x0A to "Palm, by the card",
+        0x0B to "Palm, online", 0x0C to "Iris, by the card", 0x0D to "Iris, online", 0x0E to "Voice, by the card", 0x0F to "Voice, online", 0x1E to "Signature", 0x1F to "None needed",
         0x3F to "None done",
     )
     private val CONDITIONS = mapOf(
-        1 to "if unattended cash", 2 to "if no cash and no cashback", 3 to "if the terminal can do it", 4 to "if manual cash",
+        1 to "if unattended cash", 2 to "if neither unattended nor manual cash nor cashback", 3 to "if the terminal can do it", 4 to "if manual cash",
         5 to "if cashback", 6 to "if under X", 7 to "if over X", 8 to "if under Y", 9 to "if over Y",
     )
 
@@ -91,7 +93,7 @@ internal object Values {
         // application interchange profile
         0x82 to listOf(
             listOf(
-                0x40 to "Static data authentication", 0x20 to "Dynamic data authentication", 0x10 to "Cardholder verification",
+                0x80 to "Extended data authentication", 0x40 to "Static data authentication", 0x20 to "Dynamic data authentication", 0x10 to "Cardholder verification",
                 0x08 to "Terminal risk management", 0x04 to "Issuer authentication", 0x01 to "Combined data authentication",
             ),
             listOf(0x80 to "EMV mode, kernel 2", 0x01 to "Relay resistance, kernel 2"),
@@ -101,22 +103,26 @@ internal object Values {
             listOf(
                 0x80 to "No offline data authentication", 0x40 to "Static data authentication failed", 0x20 to "Card data missing",
                 0x10 to "Card is on the exception list", 0x08 to "Dynamic data authentication failed", 0x04 to "Combined data authentication failed",
+                0x02 to "Static data authentication chosen", 0x01 to "Extended data authentication chosen",
             ),
             listOf(
                 0x80 to "Card and terminal have other versions", 0x40 to "Application expired", 0x20 to "Application not yet effective",
                 0x10 to "Service not allowed", 0x08 to "New card",
+                0x02 to "Biometric verification successful", 0x01 to "Biometric template not supported",
             ),
             listOf(
                 0x80 to "Cardholder verification not successful", 0x40 to "Unknown verification method", 0x20 to "Too many PIN tries",
                 0x10 to "PIN pad missing or broken", 0x08 to "PIN not entered", 0x04 to "Online PIN entered",
+                0x02 to "Biometric device not working", 0x01 to "Biometric verification skipped",
             ),
             listOf(
                 0x80 to "Over the floor limit", 0x40 to "Over the lower offline limit", 0x20 to "Over the upper offline limit",
                 0x10 to "Taken at random for online", 0x08 to "Merchant wants it online",
+                0x04 to "Too many biometric tries", 0x02 to "Biometric type not supported", 0x01 to "Extended data authentication failed",
             ),
             listOf(
                 0x80 to "Default TDOL used", 0x40 to "Issuer authentication failed", 0x20 to "Script failed before the last cryptogram",
-                0x10 to "Script failed after the last cryptogram", 0x08 to "Relay resistance threshold exceeded", 0x04 to "Relay resistance time exceeded",
+                0x10 to "Script failed after the last cryptogram", 0x08 to "Relay resistance threshold exceeded", 0x04 to "Relay resistance time exceeded, or key for elliptic curves missing", 0x02 to "Recovering a key failed",
             ),
         ),
         // transaction status information

@@ -16,6 +16,8 @@ class Apdu(
     val frames: IntRange,
     /** The first one after the card was activated */
     val activation: Boolean,
+    /** The first byte of the command when that is no APDU (see Native), in its answer as well. -1 for an APDU */
+    val native: Int = -1,
 )
 
 /** Feed it every frame in order, it returns an APDU when its last block came. */
@@ -25,7 +27,7 @@ class ApduAssembler {
     }
 
     /** Where the data of a block is in its APDU: at `offset` of `soFar`, which ends with it. */
-    class Place(val soFar: ByteArray, val offset: Int, val last: Boolean)
+    class Place(val soFar: ByteArray, val offset: Int, val last: Boolean, val native: Int = -1)
 
     /** Of the frame added last, null if it was no I-block with a right CRC */
     var place: Place? = null
@@ -35,6 +37,7 @@ class ApduAssembler {
     private val open = arrayOfNulls<Open>(2)
     private val lastBlock = intArrayOf(-1, -1)
     private var activation = false
+    private var native = -1
     private var before: Frame? = null           // the frame before this one, and the one before that
     private var before2: Frame? = null
 
@@ -49,6 +52,7 @@ class ApduAssembler {
     private fun reset() {
         open.fill(null)
         lastBlock.fill(-1)
+        native = -1
     }
 
     private fun step(f: Frame): Apdu? {
@@ -81,10 +85,12 @@ class ApduAssembler {
         }
         val offset = a.data.size
         a.data += d.copyOfRange(header, d.size - 2)
-        place = Place(a.data, offset, pcb and 0x10 == 0)
+        val last = pcb and 0x10 == 0
+        if (!f.response) native = if (last && Native.isCommand(a.data)) a.data.u8(0) else -1
+        place = Place(a.data, offset, last, native)
         places[side] = place
         if (pcb and 0x10 != 0) return null
         open[side] = null
-        return Apdu(f.type, f.response, a.data, a.start, f.end, a.first..f.number, a.activation)
+        return Apdu(f.type, f.response, a.data, a.start, f.end, a.first..f.number, a.activation, native)
     }
 }

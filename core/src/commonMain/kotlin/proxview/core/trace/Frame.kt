@@ -45,10 +45,12 @@ private val POLLS = setOf("REQA", "WUPA", "REQB", "WUPB", "VASUP-A", "VASUP-B")
 /**
  * Finds out type, name and CRC of the frames. The device writes no type into the trace of its combined sniffer, but
  * it logs one type at a time, starting with a polling command: this follows the reader. Same rules as `trace export`
- * of the desktop client.
+ * of the desktop client, and a checksum that is right for the other type only tells as well: a recording can begin in the
+ * middle, and there are type B cards that are not called with REQB.
  */
 class FrameDecoder {
     private var typeB = false
+    private var ownCommands: Boolean? = null    // true: the card is none of ISO/IEC 14443-4, null: not known
     private var lastCommand = ""
     private var number = 0
     private var felicaBit = 64
@@ -57,13 +59,18 @@ class FrameDecoder {
         val d = r.data
         if (isFelica(d)) return felica(r)
 
-        val short = !r.response && d.size == 1 && r.duration < SHORT_FRAME
+        val short = !r.response && d.size == 1 && r.duration in SHORTEST_FRAME until SHORT_FRAME
         if (!r.response) {
             if (short) {
                 typeB = false
-            } else if (d.size > 2 && (d.u8(0) == REQB || d.u8(0) == ECP)) {
+            } else if (d.size > 2) {
                 if (Crc.B.check(d)) typeB = true else if (Crc.A.check(d)) typeB = false
             }
+            if (short || (d.size == 4 && d.u8(0) == 0xE0)) ownCommands = null
+        } else if (typeB && lastCommand.isEmpty() && d.size > 4 && Crc.A.check(d)) {
+            typeB = false
+        } else if (!typeB && lastCommand.isEmpty() && d.size > 4 && Crc.B.check(d)) {
+            typeB = true
         }
         val type = if (typeB) CardType.B else CardType.A
         val bits = if (short && !typeB) 7 else 0
@@ -84,6 +91,12 @@ class FrameDecoder {
             good -> CrcState.OK
             d.size < 3 || name in WITHOUT_CRC || (name.isEmpty() && d.size < 5) -> CrcState.NONE
             else -> CrcState.BAD
+        }
+        if (name == "SAK" && good && d.u8(0) and 0x24 == 0) ownCommands = true
+        if (typeB && good && !r.response) when (name) {
+            "REQB", "WUPB" -> ownCommands = null
+            "ATTRIB" -> ownCommands = false
+            "" -> if (ownCommands == null) ownCommands = true
         }
         return Frame(++number, type, r.response, name, d, bits, crc, r.start, r.start + duration, if (typeB) NO_ERRORS else parityErrors(r, bits))
     }
@@ -110,7 +123,9 @@ class FrameDecoder {
     private fun name(d: ByteArray, response: Boolean, bits: Int): String {
         val n = d.size
         val c = d.u8(0)
-        if (response) return ANSWERS[lastCommand] ?: blockName(d)
+        // what looks like a block is none
+        val block = if (ownCommands == true) "" else blockName(d)
+        if (response) return ANSWERS[lastCommand] ?: block
         if (typeB) {
             return when {
                 n == 5 && c == REQB -> if (d.u8(2) and 0x08 != 0) "WUPB" else "REQB"
@@ -118,7 +133,7 @@ class FrameDecoder {
                 n >= 11 && c == 0x1D -> "ATTRIB"
                 n == 7 && c == 0x50 -> "HLTB"
                 n > 3 && c == ECP -> "VASUP-B"
-                else -> blockName(d)
+                else -> block
             }
         }
         if (bits == 7) return if (c == 0x26) "REQA" else if (c == 0x52) "WUPA" else ""
@@ -129,13 +144,15 @@ class FrameDecoder {
             n >= 2 && c in SELECTS && d.u8(1) in 0x20..0x6F -> "ANTICOLLISION command"
             n == 4 && c == 0xE0 -> "RATS"
             n in 4..5 && c and 0xF0 == 0xD0 -> "PPS"
-            else -> blockName(d)
+            else -> block
         }
     }
 
     companion object {
         /** 7 bits with start and end are 1056 periods or less, a byte is 1200. */
         const val SHORT_FRAME = 1120
+        /** Less than this is a glitch */
+        const val SHORTEST_FRAME = 800
         const val REQB = 0x05
         const val ECP = 0x6A
         private val SELECTS = setOf(0x93, 0x95, 0x97)

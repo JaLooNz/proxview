@@ -21,7 +21,14 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
 
     fun decode(a: Apdu): ApduText {
         hidden.clear()
-        val t = if (a.response) response(a.data) else command(a.data)
+        val t = when {
+            a.native >= 0 && a.data.isNotEmpty() -> {
+                command = null
+                if (a.response) Native.response(a.native, a.data) else Native.command(a.data)
+            }
+            a.response -> response(a.data)
+            else -> command(a.data)
+        }
         return if (hidden.isEmpty()) t else ApduText(t.title, t.details, t.error, hidden.toList())
     }
 
@@ -121,6 +128,8 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
         command = null
         if (d.size < 2) return ApduText("Response, ${d.size} bytes", listOf(d.hex()))
         val sw = d.u8(d.size - 2) shl 8 or d.u8(d.size - 1)
+        // SW1 is 6X or 9X: a card with answers of its own
+        if (d.u8(d.size - 2) ushr 4 !in setOf(6, 9)) return ApduText("Response without a status, ${d.size} bytes", listOf(d.hex()))
         val body = d.copyOfRange(0, d.size - 2)
         val (text, ok) = status(sw)
         val details = ArrayList<String>()
@@ -243,7 +252,7 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
     private fun status(sw: Int): Pair<String, Boolean> = when {
         sw == 0x9000 -> "OK" to true
         sw ushr 8 == 0x61 -> "OK, ${sw and 0xFF} more bytes" to true
-        sw ushr 8 == 0x91 -> (if (sw == 0x9100) "OK" else if (sw == 0x91AF) "OK, more to come" else "Status of a native command") to (sw == 0x9100 || sw == 0x91AF)
+        sw ushr 8 == 0x91 -> (if (sw == 0x9100) "OK" else if (sw == 0x91AF) "OK, more to come" else Native.FILE_STATUS[sw and 0xFF] ?: "Status of a native command") to (sw == 0x9100 || sw == 0x91AF)
         sw ushr 8 == 0x6C -> "Wrong length, right is ${sw and 0xFF}" to false
         sw and 0xFFF0 == 0x63C0 -> "Verification failed, ${sw and 0xF} tries left" to false
         else -> (STATUS[sw] ?: STATUS_CLASS[sw ushr 8] ?: "Unknown status") to false

@@ -56,7 +56,7 @@ internal class Command(val d: ByteArray, val body: ByteArray) {
 
     private fun read() {
         if (native) {
-            name = "Native command ${hx(ins)}"
+            name = Native.fileCommand(ins)?.let { "$it (native ${hx(ins)})" } ?: "Native command ${hx(ins)}"
             return
         }
         cla()

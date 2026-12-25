@@ -44,7 +44,7 @@ class CommandsTest {
             "00CB3FFF055C035FC10200" to "GET DATA current directory, 5FC102",
             "00CA9F1700" to "GET DATA 9F17 (PIN tries left)",
             "00FE0000" to "TERMINATE CARD USAGE",
-            "9060000000" to "Native command 60",
+            "9060000000" to "GET VERSION (native 60)",
         )
         has("00A4040C07A0000002471001", "P1 04: application by its name (AID)", "P2 0C: first or only one, return nothing")
         has("0022C1A40480020102", "P1 C1: set for signing, deciphering, internal authentication, key agreement; verifying, enciphering, external authentication, key agreement", "P2 A4: template for authentication")

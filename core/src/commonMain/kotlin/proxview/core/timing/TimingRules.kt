@@ -30,11 +30,13 @@ class TimingWindow(
 
 /**
  * The frame delay and waiting times of ISO/IEC 14443-3 and -4 and of EMV Contactless Level 1, with what the card asked for
- * in its ATS, ATQB and S(WTX). The same limits and tolerances as `trace check` of the desktop client.
+ * in its ATS, ATQB and S(WTX). The same limits as `trace check` of the desktop client. Nothing is said about a wait in which a
+ * frame was lost or damaged.
  */
 class TimingRules {
     private var q: Frame? = null            // the reader's last frame, and the card's answer to it
     private var a: Frame? = null
+    private var heard = false               // something of the card that is no whole answer
     private var active = false
     private var fast = false                // above 106 kbit/s
     private var wantFast = false
@@ -56,17 +58,24 @@ class TimingRules {
         }
         val out = ArrayList<TimingWindow>(2)
         if (f.response) {
-            q?.let { card(f, it, out) }
+            // two answers in a row: the reader's frame between them is missing
+            if (a == null) q?.let { card(f, it, out) }
             // a fragment before an answer is no answer
             if (f.name.isNotEmpty() || f.crc == CrcState.OK) {
                 if (f.crc != CrcState.BAD) contents(f)
                 a = f
                 wtx = 1
+            } else {
+                heard = true
             }
+        } else if (active && f.name.isEmpty() && f.crc != CrcState.OK) {
+            // noise, or what the sniffer took for the reader
+            heard = true
         } else {
             reader(f, out)
             q = f
             a = null
+            heard = false
         }
         return out
     }
@@ -84,7 +93,8 @@ class TimingRules {
     private fun tolerance(f: Frame) = if (fast) TOL_FAST else if (f.type == CardType.B) TOL_B else TOL_A
 
     private fun card(x: Frame, q: Frame, out: MutableList<TimingWindow>) {
-        if (q.name == "HLTA" || x.name.isEmpty()) return
+        // an answer cannot begin before the command ends: such times are not of the air
+        if (q.name == "HLTA" || x.name.isEmpty() || x.start + TOL_FAST < q.end) return
         val limit = when {
             q.name == "S(DESELECT)" || (x.name == "ATS") -> 65536L
             active || x.name == "ATTRIB response" -> fwt * wtx
@@ -147,7 +157,7 @@ class TimingRules {
             out.put(Standard.EMV, rule, cardEnd(a), maxOf(6780L, sfgtEmv), null, x.start, tolerance(x))
             sfgt = 0
             sfgtEmv = 0
-        } else if (q != null && q.name != "HLTA" && (active || q.name == "RATS" || q.name == "ATTRIB") && x.name != "HLTA") {
+        } else if (q != null && !heard && q.name != "HLTA" && (active || q.name == "RATS" || q.name == "ATTRIB") && x.name != "HLTA") {
             val act = q.name == "RATS" || q.name == "PPS"
             val iso = if (act || q.name == "S(DESELECT)") 65536L else fwt * wtx
             val emv = if (act) 71680L else iso + 49152
@@ -211,7 +221,8 @@ class TimingRules {
     }
 
     private companion object {
-        const val TOL_A = 18L
+        // recordings of real cards have the answers up to 32 late, the next place for one is 128 away
+        const val TOL_A = 34L
         const val TOL_B = 64L
         const val TOL_FAST = 160L
         val TR2 = longArrayOf(1792, 3328, 5376, 9472)
