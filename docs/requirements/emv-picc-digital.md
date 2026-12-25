@@ -128,7 +128,7 @@ stateDiagram-v2
 | CB025.x | Basic exchange at the minimum and maximum durations of the Start-of-Sequence and End-of-Sequence. | 14443‑2 SoS/EoS | partial (waveform-level timing) |
 | CB116 | The card follows the Type B anticollision/selection state machine correctly through a clean ATTRIB selection. | 14443‑3 anticollision | yes |
 | CB126.x | Consecutive activations of the same Type B card (fixed PUPI). | 14443‑3 re-activation | yes |
-| CB130.x | The card handles the REQB command correctly in its variants (AFI, slot count, extended ATQB). | 14443‑3 REQB | yes |
+| CB130.x | The card answers REQB in the IDLE and READY states and ignores it once it is active. | 14443‑3 REQB | yes |
 | CB150 | The card accepts a C-APDU carried in the ATTRIB higher-layer INF field and answers it. | 14443‑4 ATTRIB INF | yes |
 | CB155.x | The card tolerates RFU bits / fields it must ignore in the activation frames and still activates. | 14443‑3/‑4 RFU handling | yes |
 | CB204.x | Reaction to an error received in the IDLE state. | 14443‑3 error handling | yes |
@@ -148,8 +148,8 @@ stateDiagram-v2
 | CC001.x | The card supports the EMV contactless polling/activation sequence into the block protocol. | EMV CL polling | yes |
 | CC101.x | The card correctly handles reception of an empty I-block or an R(NAK) (acknowledges / retransmits as required). | 14443‑4 R-block | yes |
 | CC102 | The card supports the presence-check procedure (answers the periodic presence check so the reader knows it is still there). | EMV SB 300 presence check | yes |
-| CC110.x | The card correctly receives chained I-blocks from the reader across the range of frame sizes (FSCI/Max_Frame_Size) and reassembles them. | 14443‑4 chaining (PCD→PICC) | yes |
-| CC120.x | The card emits APDU answers using different reader frame sizes (FSDI 0..8), chaining its own long answers to fit. | 14443‑4 chaining (PICC→PCD) | yes |
+| CC110.x | The card correctly receives chained I-blocks from the reader across the range of frame sizes (FSCI/Max_Frame_Size, codes 2 to 9 and above) and reassembles them. | 14443‑4 chaining (PCD→PICC) | yes |
+| CC120.x | The card emits APDU answers using different reader frame sizes (FSDI 8 to F), chaining its own long answers to fit. | 14443‑4 chaining (PICC→PCD) | yes |
 | CC203.x | The card raises the correct error handling when it receives an I-block that does not indicate chaining where chaining was expected. | 14443‑4 error handling | yes |
 | CC206.xy | The card's behaviour after receiving a non-chained I-block carrying an error. | 14443‑4 error handling | yes |
 | CC207 | The card correctly manages bit b2 in the PCB of S-blocks (WTX/DESELECT S-block format). | 14443‑4 S-block | yes |
@@ -169,13 +169,22 @@ My current digital evaluator (`core/src/commonMain/kotlin/proxview/core/conforma
 | ProxView ID | Covers official | Note |
 |---|---|---|
 | ISO-FRAME-CRC / -CRCA / -CRCB, ISO-FRAME-PAR, ISO-FRAME-SHORT | frame checks inside CA001/CB001 etc. | the per-frame SoF/parity/CRC checks the LT applies |
-| ISO-AC-* (ATQA, BCC, CASCADE, UIDSIZE, CT, NVB, UID0, SAK-L4) | CA116–118, CA130–132 | clean anticollision state machine |
-| ISO-AC-ATQB*, ISO-AC-ATTRIB-PARAM | CB116, CB130 | Type B selection |
-| ISO-ACT-RATS, ISO-ACT-ATS-*, ISO-ACT-ATS-TC | CA120–122 | RATS/ATS handling |
-| ISO-P-* (PCB, BLOCKNUM, CHAIN, CID, NAD, WTX, DESELECT, FORMED, ACT-ONCE) | CC101, CC110, CC120, CC207 | block protocol |
-| ISO-T-FDT-A/-FWT/-SFGT/-FDT-R/-FWTEXT, EMV-T-* | CA001/CA010, CB001/CB010/CB015/CB021 timing | frame-delay / guard / waiting times |
-| EMV-POLL-*, EMV-ACT-*, EMV-TX-* | CC001, EMV CL polling/activation/transaction | EMV-specific |
-| ISO-ACT-PARITY-ERR, ISO-P-RECOVERY, ISO-P-TIMEOUT (active-only) | CA204–CA232, CB204–CB228, CC203/CC206/CC210/CC245 | the error-injection families — need the bench to drive the bad frame (the signal-generator harness can) |
+| ISO-AC-* (ATQA, BCC, CASCADE, UIDSIZE, CT, UID0, SAK-L4) | CA001–003, CA117–118 | values of the anticollision answers |
+| ISO-AC-ATQB*, ISO-AC-EATQB | CB001, CB015 | ATQB values, the extended ATQB |
+| ISO-ACT-ATS, ISO-ACT-ATS-* | CA001–003 | ATS values |
+| ISO-P-PCB, -BLOCKNUM, -FORMED, -WTX, -WTX-RANGE | CA001, CB001 | block protocol of the basic exchange |
+| ISO-P-CHAIN, ISO-FRAME-FSIZE | CC110, CC120 | chaining and frame sizes both ways |
+| ISO-P-CID, -CID-VALUE, -NAD | section 2.3, CA120 | an EMV reader uses neither |
+| ISO-P-DESELECT | CA010, CB010 | answer to S(DESELECT) |
+| ISO-T-FDT-A, ISO-T-FWT, EMV-T-FDTA, EMV-T-FWT | CA001, CB001 | answer times of the card |
+| EMV-ACT-NOHIGHRATE, -FWI, -SFGI | CA001, CB001, CB015 | limits of a payment card: 106 kbit/s, FWI 7, SFGI 8 |
+| ISO-ACT-PARITY-ERR (active-only) | CA206–208, CA216–218, CC206 | needs the bench to drive the bad frame (the signal-generator harness can) |
+
+These test cases judge the card. The cases of the evaluator that judge the reader (polling, RATS, ATTRIB, guard times,
+error recovery) have their EMVCo counterpart in the PCD Digital Test Cases, which are not digested here.
+
+PICC Digital and PICC Analogue use some of the same IDs (CA121, CA122, CA126, CA127, CA131, CA132, CB126) for different
+tests, so the evaluator names the document with each ID.
 
 **Gap vs full coverage:** the error-state families (CA2xx/CB2xx/CC2xx) and the PICC-reset families (CA233/CB233/CC233) require the bench to *drive* a stimulus (a bad frame, an out-of-sequence command, a field drop). The passive evaluator marks these active-only; the signal-generator harness can script most of them (bad CRC, wrong state frame) and the field-drop ones partially.
 

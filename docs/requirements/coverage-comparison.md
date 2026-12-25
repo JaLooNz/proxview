@@ -40,8 +40,8 @@ and is the method both EMVCo sides build on.
 
 | Coverage area | ISO 10373-6 | PICC Digital | PCD Analogue | PCD L1 TMAE | Harness |
 |---|---|---|---|---|---|
-| RF field strength / power (Vov, Hmin–Hmax) | ✓(a) PICC+PCD | — | ✓ TAB111/117 | — | N |
-| Carrier frequency 13.56 MHz ± tol | ✓(a) | — | ✓ TAB112 | — | ~ (ppm knob) |
+| RF field strength / power (Vov, Hmin–Hmax) | ✓(a) PICC+PCD | — | ✓ TAB111 | — | N |
+| Carrier frequency 13.56 MHz ± tol | ✓(a) | — | ✓ TAB112/117 | — | ~ (ppm knob) |
 | Field reset / power-off envelope & timing | ✓(a) | via CA233/CB233/CC233(d) | ✓ TAB113/114 | — | N / ~(digital reset) |
 | Modulation index & waveform shape (rise/fall/overshoot) | ✓(a) §7.1 | — | ✓ TA12x/TB12x | — | N |
 | Load-modulation **transmission** (PICC side) | ✓(a) 7.2.1 | — | — | — | ~ (level knob) |
@@ -59,7 +59,7 @@ and is the method both EMVCo sides build on.
 | [Block protocol I/R/S, chaining](emv-picc-digital.md#sm-block) | ✓(d) G.5.2 | ✓ CC101–245 | — | — | Y |
 | [Error detection / recovery (bad CRC, out-of-state)](iso-10373-6.md#sm-pcd-recovery) | ✓(d) G.5.3 | ✓ CA2xx/CB2xx/CC2xx | — | — | Y (driven) / ~ |
 | S(WTX) / waiting-time extension | ✓(d) H.4.3 | ✓ CC207 | — | — | Y |
-| Frame-delay / guard / start-up times (budget) | ✓(d) G.1.7/G.3.8 | ✓ CA001/CA010/CB010/CB015/CB021 | ✓ TAB117/TA14x (analog) | — | Y |
+| Frame-delay / guard / start-up times (budget) | ✓(d) G.1.7/G.3.8 | ✓ CA001/CA010/CB010/CB015/CB021 | ✓ TA139 (analog) | — | Y |
 | [Polling sequence & cadence](emv-picc-digital.md#sm-emv-poll) | ✓(d) G.3.2/H.4.2 | ✓ CC001 | ✓ TAB115/116 | — | Y |
 | PICC reset / re-activation | ✓(d) | ✓ CA233/CB233/CC233 | — | — | ~ |
 | EMV transaction (PPSE → GPO → AC decision) | — | ✓ CC001 + EMV books | — | — | Y |
