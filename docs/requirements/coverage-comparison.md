@@ -89,7 +89,7 @@ and is the method both EMVCo sides build on.
 
 - **Digital (ISO Annex G/H, PICC-Digital, the digital half of TMAE):** drivable by the signal
   generator and gradable by the ProxView conformance evaluator from a decoded trace — the "Y" rows,
-  and the 71 cases already implemented in `Conformance.kt`, each tagged PICC/PCD with its reference.
+  and the 85 ISO and EMVCo cases already implemented in `Conformance.kt`, each tagged PICC/PCD with its reference.
 - **Analog (ISO §6/§7, all of PCD Analogue):** the generator's ppm / level / noise knobs exercise a
   **robustness envelope** (`analog_tests.sh`) — the "~" rows — but calibrated pass/fail (field in A/m,
   modulation index %, resonance, IQ) needs real RF apparatus (the "N" rows) and is out of scope for a
