@@ -117,7 +117,7 @@ class CommandsTest {
         d.next("00A4040007A000000003101000")
         d.next("6F0BA5099F38069F02069F37049000", response = true)
         val gpo = d.next("80A800000C830A0000000012341122334400").details
-        assertTrue("  9F02 Amount, authorised: 00 00 00 00 12 34" in gpo, "$gpo")
+        assertTrue("  9F02 Amount, authorised: 00 00 00 00 12 34, 1234 of the smallest unit" in gpo, "$gpo")
         assertTrue("  9F37 Unpredictable number: 11 22 33 44" in gpo)
         d.next("9000", response = true)
         d.next("00B2010C00")

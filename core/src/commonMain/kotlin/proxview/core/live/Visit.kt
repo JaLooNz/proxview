@@ -50,6 +50,7 @@ internal class VisitRules(private val out: MutableList<Visit>) {
     private var running = false
     private var fieldWentOff = false
     private var asked: ByteArray? = null        // the application of a SELECT
+    private var cryptogram = false              // GENERATE AC was the last command
 
     /** `answered`: a poll with its answer behind it, those without never come here */
     fun frame(f: Frame, late: Boolean) {
@@ -64,7 +65,7 @@ internal class VisitRules(private val out: MutableList<Visit>) {
         }
         val bad = f.crc == CrcState.BAD
         if (!pending) {
-            if (running) change { it.copy(end = f.end, frames = it.frames + 1, crcErrors = it.crcErrors + if (bad) 1 else 0, outsideLimits = it.outsideLimits + if (late) 1 else 0) }
+            if (running) change { it.copy(end = maxOf(it.end, f.end), frames = it.frames + 1, crcErrors = it.crcErrors + if (bad) 1 else 0, outsideLimits = it.outsideLimits + if (late) 1 else 0) }
             return
         }
         frames++
@@ -95,7 +96,7 @@ internal class VisitRules(private val out: MutableList<Visit>) {
         val same = running && last != null && last.type == type && last.id == id && id.isNotEmpty() && !(fieldWentOff && random) && start - last.end < SAME
         fieldWentOff = false
         if (same) {
-            change { it.copy(end = f.end, activations = it.activations + 1, frames = it.frames + frames, crcErrors = it.crcErrors + crcErrors, outsideLimits = it.outsideLimits + outside) }
+            change { it.copy(end = maxOf(it.end, f.end), activations = it.activations + 1, frames = it.frames + frames, crcErrors = it.crcErrors + crcErrors, outsideLimits = it.outsideLimits + outside) }
         } else {
             running = true
             asked = null
@@ -115,6 +116,7 @@ internal class VisitRules(private val out: MutableList<Visit>) {
         val d = a.data
         if (!a.response) {
             asked = if (d.size > 5 && d.u8(1) == 0xA4 && d.u8(2) == 4 && d.u8(0) and 0x0C == 0 && 5 + d.u8(4) <= d.size) d.copyOfRange(5, 5 + d.u8(4)) else null
+            cryptogram = d.size > 1 && d.u8(0) and 0x80 != 0 && d.u8(1) == 0xAE
             change { it.copy(end = maxOf(it.end, a.end), apdus = it.apdus + 1) }
             return
         }
@@ -131,7 +133,9 @@ internal class VisitRules(private val out: MutableList<Visit>) {
                     if (n.applications.none { it.aid == app.aid }) n = n.copy(applications = n.applications + app)
                 }
             }
-            find(tags, 0x9F27)?.value?.takeIf { it.size == 1 }?.let { n = n.copy(decision = DECISIONS[it.u8(0) ushr 6]) }
+            // with its tag, or first in the format without tags
+            val info = find(tags, 0x9F27)?.value?.takeIf { it.size == 1 } ?: tags.singleOrNull()?.takeIf { cryptogram && it.tag == 0x80 && it.value.size >= 11 }?.value
+            info?.let { n = n.copy(decision = DECISIONS[it.u8(0) ushr 6]) }
             n
         }
         asked = null

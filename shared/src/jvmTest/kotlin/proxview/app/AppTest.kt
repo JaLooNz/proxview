@@ -6,6 +6,11 @@ import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.longClick
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -283,6 +288,42 @@ class AppTest {
         state.goToFramesOf(state.visits[1])
         waitForIdle()
         assertEquals("WUPA", (state.rows.first { it.key == state.selectedFrame } as Row.FrameRow).frame.name)
+    }
+
+    /** Nothing to check by itself, the pictures are for eyes: dark, and with the largest text of a phone. */
+    @Test
+    fun darkAndLarge() {
+        for ((name, dark, text) in listOf(Triple("dark", true, 1f), Triple("large", false, 1.6f))) runDesktopComposeUiTest(width = 420, height = 860) {
+            val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
+            state.importFile("a day at the door.trace", ApduSample.visits())
+            setContent { CompositionLocalProvider(LocalDensity provides Density(1f, text)) { App(state, dark) } }
+            waitForIdle()
+            state.goToFrame(state.rows.filterIsInstance<Row.FrameRow>().first { it.frame.name == "I-block" }.key)
+            picture("$name-frames")
+            state.tab = Tab.CARDS
+            picture("$name-cards")
+            state.goToApdu(state.apdus[5].key)
+            picture("$name-apdus")
+            state.showInTimeline(state.visits[0].start, state.visits[0].end)
+            picture("$name-timeline")
+            state.tab = Tab.FILES
+            picture("$name-files")
+        }
+    }
+
+    /** Eleven or more APDUs have a search. */
+    @Test
+    fun apduSearch() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
+        state.importFile("many.trace", ApduSample.visits(payments = 3))
+        setContent { App(state) }
+        state.tab = Tab.APDUS
+        waitForIdle()
+        onNodeWithText("Find: a command, a tag, bytes, a value").performTextInput("generate")
+        waitForIdle()
+        assertTrue(onAllNodesWithText("SELECT", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(onAllNodesWithText("GENERATE AC ARQC").fetchSemanticsNodes().isNotEmpty())
+        picture("apdu-search")
     }
 
     @Test

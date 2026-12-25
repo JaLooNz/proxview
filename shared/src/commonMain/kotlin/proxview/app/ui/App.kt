@@ -3,6 +3,7 @@ package proxview.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,8 +40,8 @@ import proxview.core.device.DeviceState
 import proxview.core.trace.CardType
 
 @Composable
-fun App(state: AppState) {
-    ProxViewTheme {
+fun App(state: AppState, dark: Boolean = isSystemInDarkTheme()) {
+    ProxViewTheme(dark) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 if (state.client == null && state.title.isEmpty() && state.tab != Tab.FILES && state.tab != Tab.LOG) {

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import proxview.app.AppState
 import proxview.core.live.ApduRow
 import proxview.core.live.Row as LiveRow
+import proxview.core.live.Sieve
 import proxview.core.live.Timeline
 import proxview.core.trace.CardType
 import proxview.core.timing.Standard
@@ -95,7 +96,8 @@ fun FramesScreen(state: AppState) {
         }
     }
     val words = filter.trim().uppercase().split(' ').filter { it.isNotEmpty() } + chips.map { it.word }
-    val shown = if (words.isEmpty()) state.rows else state.rows.filter { r -> r is LiveRow.FrameRow && words.all { matches(r, it) } || r is LiveRow.FieldRow && "FIELD" in words }
+    val sieve = remember(words) { Sieve<LiveRow>({ it.key }) { r -> r is LiveRow.FrameRow && words.all { matches(r, it) } || r is LiveRow.FieldRow && "FIELD" in words } }
+    val shown = if (words.isEmpty()) state.rows else sieve.of(state.rows)
     val list = rememberLazyListState()
     Scrolling(state, list, shown.size) { state.rows.indexOfFirst { it.key == state.selectedFrame } }
     Column(Modifier.fillMaxSize()) {
@@ -228,7 +230,12 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
 @Composable
 fun ApdusScreen(state: AppState) {
     val list = rememberLazyListState()
-    Scrolling(state, list, state.apdus.size) { state.apdus.indexOfFirst { it.key == state.selectedApdu } }
+    var filter by remember { mutableStateOf("") }
+    LaunchedEffect(state.jump) { if (state.jump > 0) filter = "" }
+    val words = filter.trim().uppercase().split(' ').filter { it.isNotEmpty() }
+    val sieve = remember(words) { Sieve<ApduRow>({ it.key }) { r -> words.all { matches(r, it) } } }
+    val shown = if (words.isEmpty()) state.apdus else sieve.of(state.apdus)
+    Scrolling(state, list, shown.size) { state.apdus.indexOfFirst { it.key == state.selectedApdu } }
     Column(Modifier.fillMaxSize()) {
         var timeline by remember { mutableStateOf(state.platform.setting("apduTimeline") != "false") }
         Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -238,13 +245,19 @@ fun ApdusScreen(state: AppState) {
             }
             CheckRow("Card numbers, PINs", state.showCardNumbers, state::chooseCardNumbers)
         }
+        // a few need no search
+        if (state.apdus.size > 10) OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), placeholder = { Text("Find: a command, a tag, bytes, a value") }, singleLine = true)
         if (timeline && state.apdus.isNotEmpty()) ApduTimeline(state)
         if (state.apdus.isEmpty()) Text("No APDUs. They come with ISO/IEC 14443-4 cards, after RATS or ATTRIB.", Modifier.padding(16.dp))
         LazyColumn(Modifier.fillMaxSize(), state = list) {
-            items(state.apdus, key = { it.key }) { ApduItem(state, it) }
+            items(shown, key = { it.key }) { ApduItem(state, it) }
         }
     }
 }
+
+/** What is hidden is not found either. */
+private fun matches(r: ApduRow, word: String) =
+    word in r.text.title.uppercase() || r.text.details.any { word in it.uppercase() } || r.text.hidden.isEmpty() && word in r.apdu.data.hex("")
 
 @Composable
 private fun ApduItem(state: AppState, row: ApduRow) {

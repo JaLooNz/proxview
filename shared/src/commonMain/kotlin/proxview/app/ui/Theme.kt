@@ -1,6 +1,5 @@
 package proxview.app.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -35,8 +34,7 @@ private val darkRoles = mapOf(
 val LocalRoles = staticCompositionLocalOf { lightRoles }
 
 @Composable
-fun ProxViewTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun ProxViewTheme(dark: Boolean, content: @Composable () -> Unit) {
     val colors = if (dark) {
         darkColorScheme(
             primary = Color(0xFF6FD6AE), onPrimary = Color(0xFF00382A), secondary = Color(0xFF8DBDFF), background = Color(0xFF101413), surface = Color(0xFF101413),

@@ -47,7 +47,7 @@ internal object ApduSample {
     }
 
     /** A payment, a door card that the reader looks for three times, and one that refuses. */
-    fun visits(): ByteArray = Builder().run {
+    fun visits(payments: Int = 1): ByteArray = Builder().run {
         fun select(uid: String, gap: Int) {
             frame(false, "52", gap, crc = false, short = true)
             frame(true, "0400", 1236, crc = false)
@@ -58,12 +58,14 @@ internal object ApduSample {
             frame(false, hex, 9000)
             frame(true, answer, 40 * 128 + 84)
         }
-        select("08A1B2C3", 0)
-        command("E080", "0578809002")
-        command("0200A404000E325041592E5359532E444446303100", "026F0A8408A0000000000000019000")
-        command("0300A4040007A000000999000100", "036F148407A0000009990001A509500754455354504159" + "9000")
-        command("0280AE8000021122" + "00", "0277049F2701809000")
-        command("C2", "C2")
+        for (i in 0 until payments) {
+            select("08A1B2C3", if (i == 0) 0 else 20_000_000)
+            command("E080", "0578809002")
+            command("0200A404000E325041592E5359532E444446303100", "026F0A8408A0000000000000019000")
+            command("0300A4040007A000000999000100", "036F148407A0000009990001A509500754455354504159" + "9000")
+            command("0280AE8000021122" + "00", "0277049F2701809000")
+            command("C2", "C2")
+        }
         repeat(3) { select("11223344", 400_000) }
         select("55667788", 3_000_000)
         command("E080", "0578809002")

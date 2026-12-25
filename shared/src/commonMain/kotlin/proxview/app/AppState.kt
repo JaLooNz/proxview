@@ -358,10 +358,19 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             is TransactionSplitter.Event.Data -> part?.append(e.records)
             is TransactionSplitter.Event.End -> {
                 part?.close()
+                part?.name?.let { partField(it, e.start) }
                 note("Transaction ${e.number}: ${part?.name}, ${e.frames} frames, ${Timeline.length((e.end - e.start).toDouble())}")
                 part = null
             }
         }
+    }
+
+    private fun partField(name: String, start: Long) {
+        if (model.field.isEmpty()) return
+        // a while after it as well: when the field went
+        val end = if (sniffing) null else model.visits.firstOrNull { it.start > start }?.start
+        val changes = FieldFile.part(model.field, start, end)
+        if (changes.isNotEmpty()) runCatching { write(FieldFile.nameFor(name), FieldFile.write(changes)) }
     }
 
     /** The capture that is open, afterwards. */
@@ -681,7 +690,8 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         val stored = platform.store.read(name)
         val trace = Session.read(stored)?.trace ?: stored
         val base = name.substringBeforeLast('.')
-        val files = formats.map { SharedFile("$base.${it.extension}", it.mime, if (it == ExportFormat.SESSION) (if (Session.isSession(stored)) stored else Session(trace, capture = name, field = fieldOf(name)).write()) else Export.convert(trace, it, base)) }
+        val field = Session.read(stored)?.field ?: fieldOf(name)
+        val files = formats.map { SharedFile("$base.${it.extension}", it.mime, if (it == ExportFormat.SESSION) (if (Session.isSession(stored)) stored else Session(trace, capture = name, field = field).write()) else Export.convert(trace, it, base, field, !name.startsWith(ROUGH))) }
         openShare = sharer.share(files)
     }
 

@@ -164,6 +164,20 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
                 part("Random number of the card", 2, 6)
                 out += "Takes ${time(6)} at least, ${time(8)} at most, ${time(10)} to send"
             }
+            // the format without tags: the values one after the other
+            "GENERATE AC" -> {
+                val t = Tlv.parse(d)?.singleOrNull()?.takeIf { it.tag == 0x80 && it.value.size >= 11 } ?: return false
+                val v = t.value
+                show(Tlv(0x9F27, v.copyOfRange(0, 1), emptyList(), 2), "", out)
+                show(Tlv(0x9F36, v.copyOfRange(1, 3), emptyList(), 3), "", out)
+                show(Tlv(0x9F26, v.copyOfRange(3, 11), emptyList(), 5), "", out)
+                if (v.size > 11) show(Tlv(0x9F10, v.copyOfRange(11, v.size), emptyList(), 13), "", out)
+            }
+            "GET PROCESSING OPTIONS", "EXTENDED GET PROCESSING OPTIONS" -> {
+                val t = Tlv.parse(d)?.singleOrNull()?.takeIf { it.tag == 0x80 && it.value.size >= 6 && it.value.size % 4 == 2 } ?: return false
+                show(Tlv(0x82, t.value.copyOfRange(0, 2), emptyList(), 2), "", out)
+                show(Tlv(0x94, t.value.copyOfRange(2, t.value.size), emptyList(), 4), "", out)
+            }
             else -> return false
         }
         return true
@@ -194,7 +208,9 @@ class ApduDecoder(var showCardNumbers: Boolean = false) {
 
     private fun show(t: Tlv, indent: String, out: MutableList<String>, base: Int = 0) {
         val label = if (t.name.isEmpty()) t.tagHex else "${t.tagHex} ${t.name}"
-        out += "$indent$label: ${value(t)}"
+        val more = Values.short(t.tag, t.value)
+        out += "$indent$label: ${value(t)}" + if (more.isEmpty()) "" else ", $more"
+        for (l in Values.lines(t.tag, t.value)) out += "$indent    $l"
         val at = base + t.offset
         if (!showCardNumbers && t.tag in PRIVATE && t.value.isNotEmpty()) hidden += at until at + t.value.size
     }

@@ -69,7 +69,8 @@ Tap it for its part of the timeline, or go to its frames or APDUs. A reader that
 
 ## APDUs
 
-Blocks put together to commands and responses. The small timeline goes to the one that you click. Card numbers and PINs are masked unless you tick *Card numbers, PINs*.
+Blocks put together to commands and responses. The small timeline goes to the one that you click. Bit fields of EMV like TVR, AIP or the list of verification methods are spelled out. With more
+than ten APDUs there is a search. Card numbers and PINs are masked unless you tick *Card numbers, PINs*.
 The raw bytes under Frames and in shared files always have them.
 
 APDUs

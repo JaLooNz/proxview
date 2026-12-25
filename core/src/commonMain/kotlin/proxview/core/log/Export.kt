@@ -1,5 +1,9 @@
 package proxview.core.log
 
+import proxview.core.live.CaptureModel
+import proxview.core.live.FieldChange
+import proxview.core.live.Timeline
+import proxview.core.live.Visit
 import proxview.core.apdu.ApduAssembler
 import proxview.core.apdu.ApduDecoder
 import proxview.core.timing.TimingRules
@@ -22,10 +26,11 @@ enum class ExportFormat(val extension: String, val mime: String, val label: Stri
 
 /** Makes the other formats out of a trace. */
 object Export {
-    fun convert(trace: ByteArray, format: ExportFormat, stamp: String = ""): ByteArray = when (format) {
+    /** `field`: changes of the reader's field, `exact`: false if the times are too rough for limits. Both are for the text */
+    fun convert(trace: ByteArray, format: ExportFormat, stamp: String = "", field: List<FieldChange> = emptyList(), exact: Boolean = true): ByteArray = when (format) {
         ExportFormat.TRACE, ExportFormat.SESSION -> trace
         ExportFormat.CSV -> csv(trace, stamp).encodeToByteArray()
-        ExportFormat.TEXT -> text(trace, stamp).encodeToByteArray()
+        ExportFormat.TEXT -> text(trace, stamp, field, exact).encodeToByteArray()
         ExportFormat.JSON -> json(trace).encodeToByteArray()
     }
 
@@ -57,14 +62,30 @@ object Export {
         }
     }
 
-    private fun text(trace: ByteArray, stamp: String) = buildString {
-        append("ProxView $stamp\n\n     start us      us  dir type  crc  frame\n")
+    private fun text(trace: ByteArray, stamp: String, field: List<FieldChange>, exact: Boolean) = buildString {
+        append("ProxView $stamp\n\n")
+        val model = CaptureModel(limit = Int.MAX_VALUE / 4, exact = exact)
+        model.loadField(field)
+        model.add(trace)
+        model.finish()
+        for (v in model.visits) append(card(v)).append('\n')
+        if (model.visits.isNotEmpty()) append('\n')
+        val times = model.fieldTimes.toMutableList()
+        append("     start us      us  dir type  crc  frame\n")
         val assembler = ApduAssembler()
         val decoder = ApduDecoder()
         val timing = TimingRules()
         val reader = FrameReader()
-        val modulations = ModulationRules()
+        val modulations = ModulationRules(exact)
+        fun fieldUntil(at: Long) {
+            while (times.isNotEmpty() && times[0].to <= at) {
+                val t = times.removeAt(0)
+                append(us(t.to).padStart(13)).append(if (t.on) "          RF field off, was on " else "          RF field on, was off ").append(Timeline.length((t.to - t.from).toDouble())).append('\n')
+                for (w in t.limits) if (!w.met) append(" ".repeat(35)).append("! ").append(w.text()).append('\n')
+            }
+        }
         for (f in frames(trace)) {
+            fieldUntil(f.start)
             val a = assembler.add(f)
             val t = a?.let(decoder::decode)
             val r = reader.read(f, assembler.place, a, t)
@@ -75,12 +96,23 @@ object Export {
             append('\n')
             modulations.next(f).longChange?.let { append(" ".repeat(35)).append(it).append('\n') }
             if (f.name != "I-block") for (l in r.details) append(" ".repeat(35)).append(l).append('\n')
-            for (w in timing.next(f)) if (!w.met) append(" ".repeat(35)).append("! ").append(w.text()).append('\n')
+            if (exact) for (w in timing.next(f)) if (!w.met) append(" ".repeat(35)).append("! ").append(w.text()).append('\n')
             if (a != null && t != null) {
                 append(" ".repeat(35)).append(if (a.response) "< " else "> ").append(t.title).append('\n')
                 for (l in t.details) append(" ".repeat(37)).append(l).append('\n')
             }
         }
+        fieldUntil(Long.MAX_VALUE)
+    }
+
+    private fun card(v: Visit) = buildString {
+        append("Card ").append(v.type.letter).append(' ').append(v.id.ifEmpty { "without a number" }).append(" at ").append(us(v.start)).append(" us, took ")
+        append(Timeline.length((v.end - v.start).toDouble())).append(", ${v.frames} frames, ${v.apdus} commands")
+        for (a in v.applications) append(", ").append(a.aid).append(if (a.label.isEmpty()) "" else " \"${a.label}\"")
+        if (v.decision.isNotEmpty()) append(", ").append(v.decision)
+        if (v.refused > 0) append(", ${v.refused} refused")
+        if (v.crcErrors > 0) append(", ${v.crcErrors} CRC errors")
+        if (v.outsideLimits > 0) append(", ${v.outsideLimits} outside limits")
     }
 
     private fun json(trace: ByteArray) = buildString {

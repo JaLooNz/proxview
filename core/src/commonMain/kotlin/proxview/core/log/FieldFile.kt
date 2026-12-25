@@ -13,6 +13,16 @@ object FieldFile {
     /** Lines that are damaged, like the last one after a crash, are left out. */
     fun read(d: ByteArray): List<FieldChange> = d.decodeToString().split('\n').mapNotNull(::change)
 
+    /** Those of a transaction that was cut out, `end`: until the next one began, or null. The one before tells how it was at the begin */
+    fun part(changes: List<FieldChange>, start: Long, end: Long?): List<FieldChange> {
+        val from = maxOf(0, changes.indexOfLast { it.at <= start })
+        // the time of a file begins with the 32 bits of its first record
+        val whole = start / WRAP * WRAP
+        return changes.drop(from).filter { end == null || it.at < end }.map { it.copy(at = maxOf(it.at, start) - whole) }
+    }
+
+    private const val WRAP = 0x100000000L
+
     internal fun line(c: FieldChange) = "${c.at}:${if (c.on) 1 else 0}:${c.level}"
 
     internal fun change(s: String): FieldChange? {
