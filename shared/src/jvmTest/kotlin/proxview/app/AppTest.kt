@@ -235,6 +235,43 @@ class AppTest {
         waitForIdle()
     }
 
+    /** Documentation pictures of a transaction capture and of multi-card anticollision, with the tests. */
+    @Test
+    fun docShotsTransactionsAnticollisionTests() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
+        setContent { App(state) }
+
+        // an EMV transaction capture: card detection, activation, then PPSE / AID / GPO
+        state.importFile("emv.trace", sample("emv.trace"))  // importFile opens it
+        waitUntil(timeoutMillis = 5000) { state.model.frames > 8 }
+        waitForIdle()
+        state.tab = Tab.FRAMES
+        waitForIdle()
+        picture("capture-detection")          // detection and activation in the frame list
+        state.tab = Tab.APDUS
+        waitForIdle()
+        picture("emv-transaction")            // the EMV command exchange (PPSE, AID, GPO)
+        state.tab = Tab.TESTS
+        waitForIdle()
+        picture("tests-iso")                  // the ISO/IEC 10373-6 test results (top of the list)
+        onNodeWithText("EMVCo Contactless L1 digital", substring = true).performScrollTo()
+        waitForIdle()
+        picture("tests-emv")                  // the EMVCo Contactless Level 1 test results
+
+        // a multi-card capture: anticollision with several cards, collisions resolved
+        state.importFile("collide.trace", sample("collide.trace"))  // importFile opens it
+        waitUntil(timeoutMillis = 5000) { state.model.frames > 8 }
+        waitForIdle()
+        state.tab = Tab.FRAMES
+        waitForIdle()
+        picture("anticollision")              // anticollision of one or more cards in the frame list
+        state.tab = Tab.TESTS
+        waitForIdle()
+        onNodeWithText("Bit collision handled", substring = true).performScrollTo()
+        waitForIdle()
+        picture("tests-collision")            // collision handling graded
+    }
+
     /** Records without a button, cuts, and connects again after the link broke. */
     /** One type at a time, the frames at the end. */
     @Test
