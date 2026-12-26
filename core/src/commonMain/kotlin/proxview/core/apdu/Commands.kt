@@ -6,9 +6,9 @@ import proxview.core.trace.u8
 /**
  * The header of a command in words: ISO/IEC 7816-4, -8 and -9, the commands and secure channels of GlobalPlatform, and
  * EMV with the ones of its contactless kernels. Commands of the same INS are told apart by the class, P1 and P2, and the
- * data. `body`: the data field.
+ * data. `body`: the data field. `kernel`: the contactless kernel of EMV that sends it, 0 if it is not known.
  */
-internal class Command(val d: ByteArray, val body: ByteArray) {
+internal class Command(val d: ByteArray, val body: ByteArray, private val kernel: Int = 0) {
     private val cla = d.u8(0)
     private val ins = d.u8(1)
     private val p1 = if (d.size > 2) d.u8(2) else 0
@@ -37,6 +37,10 @@ internal class Command(val d: ByteArray, val body: ByteArray) {
         private set
     private var more = ""
     private val lines = ArrayList<String>()
+
+    /** Of READ RECORD, 0 for others and for the current ones */
+    val file get() = if (name == "READ RECORD" && p2 and 7 == 4) p2 ushr 3 else 0
+    val record get() = if (file == 0) 0 else p1
 
     val title get() = name + more
     val details: List<String> get() = lines
@@ -96,9 +100,11 @@ internal class Command(val d: ByteArray, val body: ByteArray) {
     private fun proprietary(): Boolean {
         val whole = d.size >= 4
         when (ins) {
-            0xA8 -> {
+            0xA8, 0xE0 -> {
+                // kernel 3 has another INS for it
                 val extended = Tlv.parse(body)?.any { it.tag == 0xBF60 } == true
-                name = if (extended) "EXTENDED GET PROCESSING OPTIONS" else "GET PROCESSING OPTIONS"
+                if (ins == 0xE0 && !extended && !(kernel == 3 && begins83())) return false
+                name = if (extended || ins == 0xE0) "EXTENDED GET PROCESSING OPTIONS" else "GET PROCESSING OPTIONS"
                 if (extended) lines += "With an update of the data storage"
                 none()
             }
@@ -114,7 +120,8 @@ internal class Command(val d: ByteArray, val body: ByteArray) {
                     }
                     more = " $type" + if (sign.isEmpty()) "" else ", $sign"
                     one(listOf("AAC, declined", "TC, approved offline", "ARQC, to be approved online", "reserved")[p1 ushr 6] + if (sign.isEmpty()) ", no signature" else ", with a $sign signature".replace("a reserved signature signature", "a reserved signature"))
-                    none2()
+                    // kernel 8 writes its data storage afterwards
+                    if (kernel == 8 && p2 == 0x80) two("more commands follow") else none2()
                 }
             }
             0x2A -> if (p12 == 0x8E80) {
@@ -132,17 +139,36 @@ internal class Command(val d: ByteArray, val body: ByteArray) {
                 if (body.size == 4 && !secure) lines += "Random number of the terminal: ${body.hex()}"
                 none()
             }
-            0xD0 -> {
+            0xD0 -> if (kernel == 6 || kernel != 2 && begins83() && Tlv.parse(body)?.any { it.tag == 0xBF10 } == true) {
+                name = "DATA GET PROCESSING OPTIONS"
+                lines += "With an update of the data storage, EMV kernel 6"
+                if (whole) one("the update stays after " + commits())
+                none2()
+            } else {
                 name = "RECOVER AC"
                 lines += "Of a transaction that was torn, EMV kernel 2"
                 none()
             }
+            0xD1 -> {
+                if (kernel != 6) return false
+                name = "RESUME GET PROCESSING OPTIONS"
+                lines += "Of a transaction that was torn, EMV kernel 6"
+                if (whole) one((if (is1(0x80)) "after DATA GET PROCESSING OPTIONS, the update stays after " + commits() else "after GET PROCESSING OPTIONS"))
+                none2()
+            }
             0x32, 0x34 -> {
-                // the book of kernel 8 was not at hand
                 name = if (ins == 0x32) "READ DATA" else "WRITE DATA"
-                more = " " + d.hex("", 2, minOf(4, d.size)) + ", probably"
-                lines += "Data storage of EMV kernel 8, probably"
-                if (whole) both("not decoded")
+                lines += "Data storage of EMV kernel 8" + if (ins == 0x32) "" else ", encrypted"
+                if (ins == 0x32) {
+                    // the tag alone, in plain
+                    tagList(body)?.singleOrNull()?.let { t ->
+                        more = " " + body.hex("") + TagNames.of(t, 8).let { if (it.isEmpty()) "" else " ($it)" }
+                    }
+                    none()
+                } else {
+                    none1()
+                    if (whole) two(if (p2 and 0x80 != 0) "more commands follow" else "last command")
+                }
             }
             0x16 -> script("CARD BLOCK")
             0x18 -> script("APPLICATION UNBLOCK")
@@ -263,6 +289,13 @@ internal class Command(val d: ByteArray, val body: ByteArray) {
         }
         return true
     }
+
+    /** The template of the values for a PDOL */
+    private fun begins83() = Tlv.parse(body)?.first()?.tag == 0x83
+
+    /** Kernel 6: what the card may decide for the data storage to be written */
+    private fun commits() = listOf(0x08 to "the loyalty program", 0x04 to "a TC", 0x02 to "an ARQC", 0x01 to "an AAC")
+        .filter { is1(it.first) }.joinToString(", ") { it.second }.ifEmpty { "nothing" }
 
     private fun script(n: String) {
         name = n
@@ -459,7 +492,7 @@ internal class Command(val d: ByteArray, val body: ByteArray) {
 
     /** Even INS: the tag of the object */
     private fun tag(card: Boolean) {
-        val label = (if (card || p12 in setOf(0x9F7F)) OBJECTS[p12] else null) ?: TagNames.of(p12)
+        val label = (if (card || p12 in setOf(0x9F7F)) OBJECTS[p12] else null) ?: TagNames.of(p12, kernel)
         more = " " + d.hex("", 2, 4) + if (label.isEmpty()) "" else " ($label)"
         both(
             when {

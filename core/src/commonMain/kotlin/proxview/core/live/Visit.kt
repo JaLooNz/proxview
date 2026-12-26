@@ -1,11 +1,13 @@
 package proxview.core.live
 
+import proxview.core.apdu.Kernels
 import proxview.core.apdu.Tlv
 import proxview.core.trace.CardType
 import proxview.core.trace.CrcState
 import proxview.core.trace.Frame
 import proxview.core.trace.hex
 import proxview.core.trace.u8
+import proxview.core.trace.unhex
 
 /**
  * A card at the reader, from its first answer to a poll until it goes or another one comes. `id`: UID, PUPI or IDm, empty if the
@@ -136,6 +138,11 @@ internal class VisitRules(private val out: MutableList<Visit>) {
             // with its tag, or first in the format without tags
             val info = find(tags, 0x9F27)?.value?.takeIf { it.size == 1 } ?: tags.singleOrNull()?.takeIf { cryptogram && it.tag == 0x80 && it.value.size >= 11 }?.value
             info?.let { n = n.copy(decision = DECISIONS[it.u8(0) ushr 6]) }
+            // kernels 3 and 7 take it from the issuer application data if it is not there
+            if (info == null && find(tags, 0x9F26) != null) find(tags, 0x9F10)?.value?.let { data ->
+                val kernel = n.applications.lastOrNull()?.aid?.let { Kernels.of(it.unhex()) } ?: 0
+                Kernels.decision(kernel, data).takeIf { it >= 0 }?.let { n = n.copy(decision = DECISIONS[it]) }
+            }
             n
         }
         asked = null
