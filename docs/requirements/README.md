@@ -13,7 +13,9 @@ our own words with official test-case IDs / clauses as bare references; no spec 
 | [emv-picc-digital.md](emv-picc-digital.md) | EMVCo PICC Digital (card under test) — CA/CB/CC families + **4 state machines** (Type A, Type B, block protocol, EMV polling). |
 | [emv-pcd-l1-tmae.md](emv-pcd-l1-tmae.md) | EMVCo PCD L1 TMAE (terminal timing-measurement accuracy) — the `PA001.xy` case. |
 | [emv-pcd-analogue.md](emv-pcd-analogue.md) | EMVCo PCD Analogue (reader RF under test) — ~45 cases, mostly real-bench-only. |
-| [iso-10373-6.md](iso-10373-6.md) | ISO/IEC 10373-6 test methods (PICC + PCD, analog + digital) + **3 PCD-side diagrams** and a Type A activation sequence. |
+| [iso-10373-6.md](iso-10373-6.md) | ISO/IEC 10373-6, what card and reader tests share: terms, apparatus, a Type A activation sequence, PXD modes. |
+| [iso-10373-6-picc.md](iso-10373-6-picc.md) | ISO/IEC 10373-6 **card** (PICC) test methods, analog + digital. |
+| [iso-10373-6-pcd.md](iso-10373-6-pcd.md) | ISO/IEC 10373-6 **reader** (PCD) test methods, analog + digital, + **2 state machines**. |
 | [fpga-cross-check.md](fpga-cross-check.md) | What the spy sniffer FPGA exposes vs what the suite needs, and the FPGA changes that would close the gap. |
 
 ## The implemented evaluator
