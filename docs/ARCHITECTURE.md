@@ -24,7 +24,7 @@ All of it is in `core/src/commonMain`, a program without a user interface can us
 | Link | `LinkProvider`, `Transport` | finds devices, a stream of bytes over USB, BLE or Wi-Fi. The rest does not know which |
 | Device | `SnifferClient`, `CaptureListener` | connects, starts, stops, counts lost frames and packets, watches the signal |
 | Trace | `TraceParser`, `FrameDecoder`, `FrameReader`, `FrameSegments`, `ModulationRules`, `PhaseRules` | records to frames with type A / B / F, name, CRC, parity, what is in them, which bytes are framing and which payload, how it was modulated |
-| APDU | `ApduAssembler`, `ApduDecoder`, `Command`, `Tlv` | blocks to APDUs, commands with class, P1 and P2 of ISO/IEC 7816-4, GlobalPlatform and EMV, status words, TLV, the values a card asks for in PDOL and CDOL |
+| APDU | `ApduAssembler`, `ApduDecoder`, `Command`, `Tlv`, `Kernels`, `TagNames`, `ValueBits` | blocks to APDUs, commands with class, P1 and P2 of ISO/IEC 7816-4, GlobalPlatform and EMV, status words, TLV, the values a card asks for in PDOL and CDOL, tags and bits by the EMV kernel that reads the application |
 | Timing | `TimingRules`, `FieldRules`, `TimingWindow` | when a frame was allowed to start, for ISO/IEC 14443 and EMV |
 | Conformance | `Conformance` | the digital conformance tests of ISO/IEC 10373-6 and the EMVCo Contactless L1 test plan over a capture, with a verdict each |
 | Live view | `CaptureModel`, `Timeline` | rows for lists, bars for the timeline, what is visible, what was tapped |

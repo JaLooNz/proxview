@@ -26,10 +26,10 @@ against ISO/IEC 14443 and EMV, and a digital conformance suite — live, on Wind
 
 - **APDUs**: reassembled from the blocks, chaining joined, with TLV objects and status words; card numbers and PINs masked
   unless you ask. A small timeline above the list links to the APDU you tap and back.
-- **Commands**: P1/P2 and class in words for ISO/IEC 7816-4, GlobalPlatform (with secure channels) and EMV (kernels 2, 3 and 8;
-  kernel 8 READ/WRITE DATA flagged as a guess). PDOL and CDOL requests get their names.
-- **Values**: dates, amounts, currencies, AIP, AFL, TVR, verification methods and the terminal and card qualifiers of EMV in
-  words.
+- **Commands**: P1/P2 and class in words for ISO/IEC 7816-4, GlobalPlatform (with secure channels) and EMV (contact, and
+  the contactless kernels 2 to 8 with their data storage). PDOL, CDOL and DSDOL requests and log entries get their names.
+- **Values**: dates, amounts, currencies, AIP, AFL, TVR, verification methods, action codes, terminal capabilities, qualifiers,
+  biometry and more of EMV in words. Where kernels give a tag different meanings, the one that reads the application counts.
 - **Cards**: a line per card with its number, applications, decision, time and errors; a tap jumps to its part of the capture.
 
 ## Timeline

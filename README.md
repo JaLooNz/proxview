@@ -66,7 +66,7 @@ in [FEATURES.md](FEATURES.md)**. Highlights:
 - **Frames & modulation** — A / B / FeliCa, coding and bit rate (implied, not measured), rate changes flagged; ATQA, SAK, ATS,
   (extended) ATQB and the rest decoded; CRC and parity checked; filter by bytes, name, type or side.
 - **APDUs & transactions** — reassembled from the blocks, chaining joined, TLV and status words; ISO 7816-4, GlobalPlatform and EMV
-  (kernels 2/3/8) commands in words; card numbers and PINs masked by default; a card list with decisions.
+  (kernels 2 to 8) commands in words; card numbers and PINs masked by default; a card list with decisions.
 - **Timeline** — a bar per frame and APDU, reader above and card below, with the next-frame-allowed windows; pan and zoom.
 - **RF field & battery** — field on/off and its timing against ISO/IEC 14443 and EMV; device battery between captures.
 - **Tests** — the digital conformance suite; see below.

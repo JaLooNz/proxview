@@ -101,7 +101,10 @@ class CommandsTest {
             "8C1E000004AABBCCDD" to "APPLICATION BLOCK",
             "8416000004AABBCCDD" to "CARD BLOCK",
             "8424000004AABBCCDD" to "PIN CHANGE/UNBLOCK unblock",
-            "8432000100" to "READ DATA 0001, probably",
+            "84320000039F811100" to "READ DATA 9F8111 (Data envelope 1)",
+            "84340080021122" to "WRITE DATA",
+            "80E0000008" + "8300BF6003810100" + "00" to "EXTENDED GET PROCESSING OPTIONS",
+            "80E0010000" to "CREATE FILE",
         )
         has("80AE9000021122" + "00", "P1 90: ARQC, to be approved online, with a CDA signature")
         val d = ApduDecoder()
