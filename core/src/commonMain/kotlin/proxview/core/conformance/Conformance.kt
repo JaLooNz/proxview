@@ -111,7 +111,17 @@ private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     "ISO-ACT-PARITY-ERR" to (Actor.PICC to "ISO/IEC 14443-3 error handling; PICC Digital CA206-CA208, CA216-CA218, CC206"),
     "ISO-P-RECOVERY" to (Actor.PCD to "ISO/IEC 14443-4 §7.5.5 recovery"),
     "ISO-P-TIMEOUT" to (Actor.PCD to "ISO/IEC 14443-4 §7.2 timeout"),
-    // EMVCo polling / activation / timing / transaction (reader drives = PCD; card answers = PICC)
+    // EMVCo, by book: B selection, C transaction, D polling, activation and timing (reader drives = PCD; card answers = PICC)
+    "EMV-TX-PPSE" to (Actor.PCD to "EMV CL Book B PPSE"),
+    "EMV-TX-AID" to (Actor.PCD to "EMV CL Book B AID select"),
+    "EMV-TX-PPSE-OK" to (Actor.PICC to "EMV CL Book B PPSE 9000"),
+    "EMV-TX-AID-OK" to (Actor.PICC to "EMV CL Book B AID select 9000"),
+    "EMV-TX-DECISION" to (Actor.PICC to "EMV CL Book C cryptogram"),
+    "EMV-TX-GPO" to (Actor.PCD to "EMV CL Book C GPO"),
+    "EMV-TX-GAC" to (Actor.PCD to "EMV CL Book C GENERATE AC"),
+    "EMV-TX-READ" to (Actor.PCD to "EMV CL Book C READ RECORD"),
+    "EMV-TX-GPO-OK" to (Actor.PICC to "EMV CL Book C GPO 9000"),
+    "EMV-TX-AIP" to (Actor.PICC to "EMV CL Book C AIP/AFL in the GPO response"),
     "EMV-POLL-SEQ" to (Actor.PCD to "EMV CL Book D polling"),
     "EMV-POLL-GT" to (Actor.PCD to "EMV CL Book D polling guard time"),
     "EMV-POLL-AB" to (Actor.PCD to "EMV CL Book D polling; PCD Analogue TAB115"),
@@ -130,17 +140,7 @@ private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     "EMV-F-RESET" to (Actor.PCD to "EMV CL Book D field reset; PCD Analogue TAB113"),
     "EMV-F-OFF" to (Actor.PCD to "EMV CL Book D field off; PCD Analogue TAB114, TAB116"),
     "EMV-F-FIRST" to (Actor.PCD to "EMV CL Book D field on"),
-    "EMV-TX-DECISION" to (Actor.PICC to "EMV CL Book C cryptogram"),
     "EMV-TX-REMOVAL" to (Actor.PCD to "EMV CL Book D removal"),
-    "EMV-TX-PPSE" to (Actor.PCD to "EMV CL Book B PPSE"),
-    "EMV-TX-AID" to (Actor.PCD to "EMV CL Book B AID select"),
-    "EMV-TX-GPO" to (Actor.PCD to "EMV CL Book C GPO"),
-    "EMV-TX-GAC" to (Actor.PCD to "EMV CL Book C GENERATE AC"),
-    "EMV-TX-READ" to (Actor.PCD to "EMV CL Book C READ RECORD"),
-    "EMV-TX-PPSE-OK" to (Actor.PICC to "EMV CL Book B PPSE 9000"),
-    "EMV-TX-AID-OK" to (Actor.PICC to "EMV CL Book B AID select 9000"),
-    "EMV-TX-GPO-OK" to (Actor.PICC to "EMV CL Book C GPO 9000"),
-    "EMV-TX-AIP" to (Actor.PICC to "EMV CL Book C AIP/AFL in the GPO response"),
     "EMV-RF-RESET" to (Actor.PCD to "EMV CL Book D RF reset"),
     "EMV-ACT-COLL" to (Actor.PCD to "EMV CL Book D collision"),
     "ISO-H-PARITY" to (Actor.PCD to "ISO/IEC 10373-6 H.2.10 parity"),
@@ -158,8 +158,16 @@ object Conformance {
             Verdict.NOT_OBSERVED, "this file does not look like a 14443/FeliCa capture, so the conformance tests do not apply",
             Actor.BOTH, ""))
         val ev = Evaluation(model)
-        return ev.all()
+        return byBook(ev.all())
     }
+
+    /** The tests of EMV in the order of its books, B, C, D. The groups stay where they are, and so do tests of the same book. */
+    private fun byBook(results: List<TestResult>): List<TestResult> {
+        val (emv, others) = results.partition { it.suite == Suite.EMV }
+        return others + emv.groupBy { it.group }.values.flatMap { g -> g.sortedBy { BOOK.find(it.reference)?.value ?: "" } }
+    }
+
+    private val BOOK = Regex("EMV CL Book [A-Z]")
 
     /** How many of each verdict, for a quick line. */
     fun summary(results: List<TestResult>): Map<Verdict, Int> =

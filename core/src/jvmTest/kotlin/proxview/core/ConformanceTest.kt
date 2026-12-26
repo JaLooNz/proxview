@@ -57,4 +57,13 @@ class ConformanceTest {
         val r = eval("hf_seos_sniff_fc54_cn64001")
         assertEquals(r.size, Conformance.summary(r).values.sum())
     }
+
+    /** In every group the tests of EMV stand in the order of its books. */
+    @Test
+    fun emvBooksInOrder() {
+        val groups = eval("hf_visa_apple_transit_bypass").filter { it.suite == Suite.EMV }.groupBy { it.group }.values
+            .map { g -> g.map { it.reference.substringAfter("EMV CL Book ").first() } }
+        for (books in groups) assertEquals(books.sorted(), books)
+        assertTrue(listOf('B', 'C', 'D') in groups.map { it.distinct() })
+    }
 }
