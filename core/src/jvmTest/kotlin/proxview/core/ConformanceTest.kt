@@ -21,8 +21,8 @@ class ConformanceTest {
         val r = eval("hf_visa_apple_transit_bypass")
         assertTrue(r.any { it.suite == Suite.ISO })
         assertTrue(r.any { it.suite == Suite.EMV })
-        // the catalogue is the same set of ids for every capture
-        val r2 = eval("hf_mfdes_sniff")
+        // the catalogue is the same set of ids for every capture, but for the exceptions: there the card has to do something odd
+        val r2 = eval("hf_mfdes_sniff").filter { it.suite != Suite.EXCEPTION }
         assertEquals(r.map { it.id }.toSet(), r2.map { it.id }.toSet())
     }
 

@@ -14,7 +14,7 @@ flowchart TD
         S4[EMVCo PCD Analogue<br/>TAB/TA/TB]
     end
     specs --> REQ[requirements docs<br/>own words + official IDs]
-    REQ --> EVAL[Conformance.kt<br/>100 cases, PICC / PCD tagged]
+    REQ --> EVAL[Conformance.kt<br/>114 cases, PICC / PCD tagged]
     REQ -.->|comparison| CMP[coverage-comparison.md]
 
     subgraph harness[tools/pm5_sniff_sim]
@@ -50,7 +50,8 @@ flowchart LR
 
 - **Digital, drivable + gradable:** ISO Annex G (PICC) and H (PCD), EMVCo PICC-Digital, the digital half of
   TMAE. These are the 85 implemented ISO and EMVCo cases and the "yes" rows of the coverage matrix. The other
-  15 of the 100 cases are 12 for FeliCa and 3 for exception handling beyond the specifications.
+  29 of the 114 cases are 12 for FeliCa and 17 for exception handling beyond the specifications: 3 of the card and
+  14 of the reader, see [beyond-spec-pcd.md](beyond-spec-pcd.md).
 - **Analog, robustness only:** the signal generator's ppm / level / noise knobs exercise an envelope
   (`analog_tests.sh`) but cannot measure calibrated RF quantities.
 - **Out of scope here:** absolute field strength, modulation-waveform shape, resonance, IQ, and the live

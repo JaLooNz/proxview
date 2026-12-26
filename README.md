@@ -82,6 +82,7 @@ the FeliCa commands, and malformed / out-of-sequence stimuli. Cases are titled i
 test-case references, since the procedures are copyrighted.
 
 - What each case checks, and how it maps to the specs: [docs/requirements](docs/requirements/README.md)
+- Reader tests with a faulty card, beyond the specs: [docs/requirements/beyond-spec-pcd.md](docs/requirements/beyond-spec-pcd.md)
 - Coverage comparison across specs: [docs/requirements/coverage-comparison.md](docs/requirements/coverage-comparison.md)
 
 ## Install

@@ -74,6 +74,20 @@ private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     "EXC-OVERLONG" to (Actor.PICC to "beyond spec: frame over the negotiated size"),
     "EXC-RESERVED-PCB" to (Actor.PICC to "beyond spec: reserved/invalid PCB"),
     "EXC-OUT-OF-SEQ" to (Actor.PICC to "beyond spec: block out of sequence (card halted)"),
+    "EXC-PCD-UID" to (Actor.PCD to "beyond spec: anticollision answer; ISO/IEC 14443-3 §6.5.2 BCC"),
+    "EXC-PCD-SAK" to (Actor.PCD to "beyond spec: SAK length; ISO/IEC 14443-3 §6.5.3"),
+    "EXC-PCD-CASCADE" to (Actor.PCD to "beyond spec: more than three cascade levels; ISO/IEC 14443-3 §6.5.4"),
+    "EXC-PCD-ATS" to (Actor.PCD to "beyond spec: ATS length; ISO/IEC 14443-4 §5.2.1 TL"),
+    "EXC-PCD-ATQB" to (Actor.PCD to "beyond spec: ATQB length; ISO/IEC 14443-3 §7.9"),
+    "EXC-PCD-OVERLONG" to (Actor.PCD to "beyond spec: frame over the reader's FSD; ISO/IEC 14443-4 §5.1"),
+    "EXC-PCD-PCB" to (Actor.PCD to "beyond spec: reserved PCB or reader-only block; ISO/IEC 14443-4 §7.1"),
+    "EXC-PCD-CRC" to (Actor.PCD to "wrong checksum from the card; ISO/IEC 14443-4 §7.5.5"),
+    "EXC-PCD-BLOCKNUM" to (Actor.PCD to "wrong block number from the card; ISO/IEC 14443-4 §7.5.3"),
+    "EXC-PCD-WTXM" to (Actor.PCD to "beyond spec: reserved WTXM; ISO/IEC 14443-4 §7.3"),
+    "EXC-PCD-FWT" to (Actor.PCD to "answer after the frame waiting time without S(WTX); ISO/IEC 14443-4 §7.2, EMV CL Book D FWT"),
+    "EXC-PCD-CHAIN" to (Actor.PCD to "beyond spec: answer over 256 (or 65536) bytes and status; ISO/IEC 7816-4"),
+    "EXC-PCD-ALIVE" to (Actor.PCD to "robustness: the reader reacts within the longest waiting time (FWI 14)"),
+    "EXC-PCD-SOUND" to (Actor.PCD to "robustness: the reader's later frames keep checksum, parity and FSC"),
     "FELICA-SERVICE" to (Actor.PICC to "JIS X 6319-4 Request Service"),
     "FELICA-SYSTEM" to (Actor.PICC to "JIS X 6319-4 Request System Code"),
     "FELICA-READ" to (Actor.BOTH to "JIS X 6319-4 Read Without Encryption"),
@@ -149,6 +163,11 @@ private val CATALOG: Map<String, Pair<Actor, String>> = mapOf(
     "ISO-H-RNAK" to (Actor.PCD to "ISO/IEC 10373-6 H.4.4 error recovery"),
 )
 
+private val FSIZES = intArrayOf(16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096)
+
+/** Bytes for a code of FSCI, FSDI and the ATQB */
+internal fun frameSize(code: Int) = FSIZES.getOrElse(code) { 4096 }
+
 object Conformance {
 
     /** Every test of both suites, with what the capture shows for it. */
@@ -196,6 +215,8 @@ object Conformance {
             emvMore()
             felica()
             exceptions()
+            for (c in ReaderExceptions(model, frames, unanswered.map { it.start }, emvContext()).cases())
+                check(c.id, Suite.EXCEPTION, "Abnormal card answers (card driven by emulation)", c.title, c.verdict, c.detail)
         }
 
         // ---- a rule's windows, pass only if there are some and all are met ----
@@ -812,8 +833,7 @@ object Conformance {
                 if (mine.isEmpty()) "no type ${type.letter} frame with a checksum" else "$bad of ${mine.size} wrong")
         }
 
-        private val FSIZES = intArrayOf(16, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024, 2048, 4096)
-        private fun fsize(code: Int) = FSIZES.getOrElse(code) { 4096 }
+        private fun fsize(code: Int) = frameSize(code)
         /** The frame size of an ATS, 32 if it has no T0 */
         private fun atsSize(ats: Frame) = if (ats.data.size >= 4) fsize(ats.data.u8(1) and 0x0F) else 32
 
