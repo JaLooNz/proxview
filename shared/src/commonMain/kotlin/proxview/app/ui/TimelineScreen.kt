@@ -36,6 +36,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.isSpecified
@@ -191,7 +192,7 @@ private fun move(state: AppState, s: TimeSpan) {
 @Composable
 fun ApduTimeline(state: AppState) {
     state.version
-    Chart(state, shownSpan(state), APDUS, iso = false, emv = false, { move(state, it) }, Modifier.fillMaxWidth().height(if (LocalLow.current) 100.dp else 150.dp).testTag("apdu-timeline"))
+    Chart(state, shownSpan(state), APDUS, iso = false, emv = false, { move(state, it) }, Modifier.fillMaxWidth().height(if (LocalLow.current) 100.dp else 150.dp).clipToBounds().testTag("apdu-timeline"))
     HorizontalDivider()
 }
 

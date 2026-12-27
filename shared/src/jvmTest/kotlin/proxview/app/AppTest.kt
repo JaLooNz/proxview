@@ -5,6 +5,11 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import androidx.compose.ui.test.DesktopComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -17,6 +22,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import androidx.compose.ui.test.swipe
@@ -680,10 +686,15 @@ class AppTest {
         shot("tap-block")
         onNodeWithText("APDUs").performClick()
         shot("apdus")
-        onNodeWithText(state.apdus[0].text.title).performClick()
+        onNode(hasText(state.apdus[0].text.title) and hasAnyAncestor(hasTestTag("apdu-list"))).performClick()
         waitForIdle()
         assertEquals(state.apdus[0].key, state.selectedApdu)
         shot("tap-command")
+        if (width < 700) {
+            onNodeWithText("Tree").performClick()
+            shot("tree")
+            onNodeWithText("Tree").performClick()
+        }
         state.goToApdu(state.apdus[3].key)
         shot("tap-response")
         onNodeWithText("Files").performClick()
@@ -719,6 +730,87 @@ class AppTest {
         waitForIdle()
         onNodeWithText("Log").performClick()
         shot("log")
+    }
+
+    private fun inTree(text: String) = hasText(text) and hasAnyAncestor(hasTestTag("apdu-tree"))
+    private fun inList(text: String) = hasText(text) and hasAnyAncestor(hasTestTag("apdu-list"))
+
+    /** Next to the list: a tap in the tree goes to the APDU, and the tree goes where the list is. */
+    @Test
+    fun apduTreeBesideTheList() = runDesktopComposeUiTest(width = 1000, height = 760) {
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
+        state.importFile("many.trace", ApduSample.visits(payments = 12))
+        setContent { App(state) }
+        state.tab = Tab.APDUS
+        waitForIdle()
+        onAllNodes(inTree("UID 08A1B2C3"))[0].assertIsDisplayed()
+
+        onAllNodes(inTree("SELECT \"2PAY.SYS.DDF01\""))[0].assertIsDisplayed()
+
+        // the list is filtered, and still a tap in the tree finds its way
+        onNodeWithText("Find: a command, a tag, bytes, a value").performTextInput("generate")
+        waitForIdle()
+        val answer = state.apdus[3]
+        onAllNodes(inTree(answer.text.title))[0].performClick()
+        waitForIdle()
+        assertEquals(answer.key, state.selectedApdu)
+        assertEquals((answer.apdu.start + answer.apdu.end) / 2.0, state.span!!.let { (it.from + it.to) / 2 }, 1.0)
+        onNodeWithText("Go to command").assertIsDisplayed().performClick()
+        waitForIdle()
+        assertEquals(state.apdus[2].key, state.selectedApdu)
+        onNodeWithText("Go to response").assertIsDisplayed().performClick()
+        waitForIdle()
+        assertEquals(answer.key, state.selectedApdu)
+        picture("apdu-tree")
+
+        // without the responses, one that is chosen elsewhere still shows
+        onNodeWithText("Hide responses").performClick()
+        waitForIdle()
+        assertTrue(onAllNodes(inTree(answer.text.title)).fetchSemanticsNodes().isEmpty())
+        val last = state.apdus.last()
+        assertTrue(last.apdu.response)
+        state.goToApdu(last.key)
+        waitForIdle()
+        onNode(inTree(last.text.title)).assertIsDisplayed().assertIsSelected()
+        onNode(inList(last.text.title)).assertIsDisplayed()
+
+        // a card folds
+        val command = state.apdus[state.apdus.size - 2].text.title
+        onNode(inTree(command)).assertExists()
+        onNode(inTree("UID 55667788")).performClick()
+        waitForIdle()
+        onNode(inTree(command)).assertDoesNotExist()
+
+        onNodeWithText("Tree").performClick()
+        waitForIdle()
+        onNodeWithTag("apdu-tree").assertDoesNotExist()
+        assertEquals("false", state.platform.setting("apduTree"))
+    }
+
+    /** On a phone it takes the place of the list until something is chosen. */
+    @Test
+    fun apduTreeOnAPhone() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val state = AppState(TestPlatform(), CoroutineScope(OneAtATime()))
+        state.importFile("many.trace", ApduSample.visits(payments = 3))
+        setContent { App(state) }
+        state.tab = Tab.APDUS
+        waitForIdle()
+        onNodeWithTag("apdu-tree").assertDoesNotExist()
+        onNodeWithText("Tree").performClick()
+        waitForIdle()
+        onNodeWithTag("apdu-list").assertDoesNotExist()
+        picture("apdu-tree-phone")
+        val last = state.apdus.last()
+        onNodeWithTag("apdu-tree").performScrollToNode(hasText(last.text.title))
+        onNode(inTree(last.text.title)).performClick()
+        waitForIdle()
+        onNodeWithTag("apdu-tree").assertDoesNotExist()
+        assertEquals(last.key, state.selectedApdu)
+        onNode(inList(last.text.title)).assertIsDisplayed()
+        // it opens again where one is
+        onNodeWithText("Tree").performClick()
+        waitForIdle()
+        onNode(inTree(last.text.title)).assertIsDisplayed().assertIsSelected()
     }
 
     /** The list moves the timeline above it, the timeline moves the list. */

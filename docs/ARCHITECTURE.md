@@ -26,7 +26,7 @@ All of it is in `core/src/commonMain`, a program without a user interface can us
 | Trace | `TraceParser`, `FrameDecoder`, `FrameReader`, `FrameSegments`, `ModulationRules`, `PhaseRules` | records to frames with type A / B / F, name, CRC, parity, what is in them, which bytes are framing and which payload, how it was modulated |
 | APDU | `ApduAssembler`, `ApduDecoder`, `Command`, `Tlv`, `Kernels`, `TagNames`, `ValueBits` | blocks to APDUs, commands with class, P1 and P2 of ISO/IEC 7816-4, GlobalPlatform and EMV, status words, TLV, the values a card asks for in PDOL and CDOL, tags and bits by the EMV kernel that reads the application |
 | Timing | `TimingRules`, `FieldRules`, `TimingWindow` | when a frame was allowed to start, for ISO/IEC 14443 and EMV |
-| Live view | `CaptureModel`, `Timeline` | rows for lists, bars for the timeline, what is visible, what was tapped |
+| Live view | `CaptureModel`, `ApduTree`, `Timeline` | rows for lists, commands with their responses by card, bars for the timeline, what is visible, what was tapped |
 | Replay | `Replay`, `ReplayStep`, `ReplayScript` | a capture to a self-contained replay script: how to bring the card up (UID, SAK, ATS or ATQB) and the APDU exchanges with their gaps |
 | Logging | `CaptureStore`, `CaptureFile`, `Session`, `TransactionSplitter`, `Export` | the file that grows with the capture, sessions, CSV, text, JSON lines, replay script |
 | Sharing | `Sharer`, `SharePage`, `QrCode` | AirDrop and others behind one interface, the page in the local network |

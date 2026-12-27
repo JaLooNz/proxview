@@ -26,6 +26,8 @@ against ISO/IEC 14443 and EMV — live, on Windows, Linux, Android and iOS. It o
 
 - **APDUs**: reassembled from the blocks, chaining joined, with TLV objects and status words; card numbers and PINs masked
   unless you ask. A small timeline above the list links to the APDU you tap and back.
+- **Tree**: cards, their commands and under each command its response; a tap goes to it in the list and the timeline. An open
+  command leads to its response and back. Next to the list on a wide screen, in its place on a phone.
 - **Commands**: P1/P2 and class in words for ISO/IEC 7816-4, GlobalPlatform (with secure channels) and EMV (contact, and
   the contactless kernels 2 to 8 with their data storage). PDOL, CDOL and DSDOL requests and log entries get their names.
 - **Values**: dates, amounts, currencies, AIP, AFL, TVR, verification methods, action codes, terminal capabilities, qualifiers,

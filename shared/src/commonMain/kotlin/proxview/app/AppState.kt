@@ -479,6 +479,12 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         jump++
     }
 
+    /** Like `goToApdu`, and the timeline goes there as well. */
+    fun showApdu(key: Int) {
+        apdus.firstOrNull { it.key == key }?.let { focus(it.apdu.start, it.apdu.end) }
+        goToApdu(key)
+    }
+
     /** A tap in the list opens a row, and the timeline goes there as well. */
     fun toggleFrame(key: Int) {
         selectedFrame = if (selectedFrame == key) null else key

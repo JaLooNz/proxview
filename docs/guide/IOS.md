@@ -58,9 +58,16 @@ Blocks put together to commands and responses. The small timeline goes to the on
 than ten APDUs there is a search. Card numbers and PINs are masked unless you tick *Card numbers, PINs*.
 The raw bytes under Frames and in shared files always have them.
 
+*Tree* shows the cards, their commands and under each command its response. Tap one to go to it in the list. An open command has *Go to response*,
+an open response *Go to command*. On a wide screen, a tablet or most phones on their side, the tree stands next to the list.
+
 | APDUs | Tap a command: CLA, INS, P1, P2, Lc, data, Le | Tap a response: its data, the status |
 |---|---|---|
 | ![APDUs](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-apdus.png) | ![Tap a command: CLA, INS, P1, P2, Lc, data, Le](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-command.png) | ![Tap a response: its data, the status](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-response.png) |
+
+| Tree: from a command to its response |
+|---|
+| ![Tree: from a command to its response](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tree.png) |
 
 ## Timeline
 

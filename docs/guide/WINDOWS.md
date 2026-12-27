@@ -71,6 +71,9 @@ Blocks put together to commands and responses. The small timeline goes to the on
 than ten APDUs there is a search. Card numbers and PINs are masked unless you tick *Card numbers, PINs*.
 The raw bytes under Frames and in shared files always have them.
 
+The tree on the left has the cards, their commands and under each command its response. Click one to go to it in the list. An open command has
+*Go to response*, an open response *Go to command*. *Tree* hides it; in a narrow window it takes the place of the list until you choose something.
+
 APDUs
 
 ![APDUs](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/windows-apdus.png)

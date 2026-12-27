@@ -4,13 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -24,14 +27,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import proxview.app.AppState
 import proxview.core.live.ApduRow
+import proxview.core.live.ApduTree
 import proxview.core.live.Row as LiveRow
 import proxview.core.live.Sieve
 import proxview.core.live.Timeline
@@ -71,14 +79,21 @@ internal fun ms(us: Double): String {
     return "${t / 1000}.${(t % 1000).toString().padStart(3, '0')}"
 }
 
-/** Follows the end while a capture runs, and goes to a row when somebody asks for it. */
+/** Waits until the list was drawn with `n` rows, a few pictures at most: a capture can drop old rows meanwhile. */
+internal suspend fun LazyListState.awaitItems(n: Int) {
+    repeat(10) { if (layoutInfo.totalItemsCount < n) withFrameNanos {} }
+}
+
+/** Follows the end while a capture runs, and goes to a row when somebody asks for it. `index`: in all rows, `all`: how many these are */
 @Composable
-private fun Scrolling(state: AppState, list: LazyListState, size: Int, index: () -> Int) {
+private fun Scrolling(state: AppState, list: LazyListState, size: Int, all: () -> Int, index: () -> Int) {
     LaunchedEffect(size, state.follow) {
         if (state.follow && state.sniffing && size > 0) list.scrollToItem(size - 1)
     }
     LaunchedEffect(state.jump) {
         if (state.jump > 0) {
+            // a filter goes with the jump, and until the list has all rows again the index is that of another one
+            list.awaitItems(all())
             val i = index()
             if (i >= 0) list.scrollToItem(maxOf(0, i - 2))
         }
@@ -99,7 +114,7 @@ fun FramesScreen(state: AppState) {
     val sieve = remember(words) { Sieve<LiveRow>({ it.key }) { r -> r is LiveRow.FrameRow && words.all { matches(r, it) } || r is LiveRow.FieldRow && "FIELD" in words } }
     val shown = if (words.isEmpty()) state.rows else sieve.of(state.rows)
     val list = rememberLazyListState()
-    Scrolling(state, list, shown.size) { state.rows.indexOfFirst { it.key == state.selectedFrame } }
+    Scrolling(state, list, shown.size, { state.rows.size }) { state.rows.indexOfFirst { it.key == state.selectedFrame } }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(filter, { filter = it }, Modifier.weight(1f), placeholder = { Text("Filter: bytes or a name") }, singleLine = true)
@@ -227,30 +242,67 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 }
 
+/** From here on the tree stands next to the list, below it takes the place of the list */
+private val WIDE = 720.dp
+
 @Composable
 fun ApdusScreen(state: AppState) {
     val list = rememberLazyListState()
     var filter by remember { mutableStateOf("") }
-    LaunchedEffect(state.jump) { if (state.jump > 0) filter = "" }
+    // on a narrow screen the tree is open until something is chosen in it
+    var over by remember { mutableStateOf(false) }
+    LaunchedEffect(state.jump) {
+        if (state.jump > 0) {
+            filter = ""
+            over = false
+        }
+    }
     val words = filter.trim().uppercase().split(' ').filter { it.isNotEmpty() }
     val sieve = remember(words) { Sieve<ApduRow>({ it.key }) { r -> words.all { matches(r, it) } } }
     val shown = if (words.isEmpty()) state.apdus else sieve.of(state.apdus)
-    Scrolling(state, list, shown.size) { state.apdus.indexOfFirst { it.key == state.selectedApdu } }
-    Column(Modifier.fillMaxSize()) {
-        var timeline by remember { mutableStateOf(state.platform.setting("apduTimeline") != "false") }
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            CheckRow("Timeline", timeline) {
-                timeline = it
-                state.platform.putSetting("apduTimeline", it.toString())
+    val tree by remember(state) { derivedStateOf { ApduTree.of(state.apdus, state.visits) } }
+    val folds = remember(state.title) { TreeFolds() }
+    Scrolling(state, list, shown.size, { state.apdus.size }) { state.apdus.indexOfFirst { it.key == state.selectedApdu } }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= WIDE
+        Column(Modifier.fillMaxSize()) {
+            var timeline by remember { mutableStateOf(state.platform.setting("apduTimeline") != "false") }
+            var beside by remember { mutableStateOf(state.platform.setting("apduTree") != "false") }
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                CheckRow("Tree", if (wide) beside else over) {
+                    if (wide) {
+                        beside = it
+                        state.platform.putSetting("apduTree", it.toString())
+                    } else {
+                        over = it
+                    }
+                }
+                CheckRow("Timeline", timeline) {
+                    timeline = it
+                    state.platform.putSetting("apduTimeline", it.toString())
+                }
+                CheckRow("Card numbers, PINs", state.showCardNumbers, state::chooseCardNumbers)
             }
-            CheckRow("Card numbers, PINs", state.showCardNumbers, state::chooseCardNumbers)
-        }
-        // a few need no search
-        if (state.apdus.size > 10) OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), placeholder = { Text("Find: a command, a tag, bytes, a value") }, singleLine = true)
-        if (timeline && state.apdus.isNotEmpty()) ApduTimeline(state)
-        if (state.apdus.isEmpty()) Text("No APDUs. They come with ISO/IEC 14443-4 cards, after RATS or ATTRIB.", Modifier.padding(16.dp))
-        LazyColumn(Modifier.fillMaxSize(), state = list) {
-            items(shown, key = { it.key }) { ApduItem(state, it) }
+            if (state.apdus.isEmpty()) Text("No APDUs. They come with ISO/IEC 14443-4 cards, after RATS or ATTRIB.", Modifier.padding(16.dp))
+            Row(Modifier.weight(1f)) {
+                if (wide && beside && state.apdus.isNotEmpty()) {
+                    ApduTreePane(state, tree, folds, Modifier.width(300.dp))
+                    VerticalDivider()
+                }
+                Column(Modifier.weight(1f)) {
+                    val instead = !wide && over && state.apdus.isNotEmpty()
+                    // a few need no search
+                    if (state.apdus.size > 10 && !instead) OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), placeholder = { Text("Find: a command, a tag, bytes, a value") }, singleLine = true)
+                    if (timeline && state.apdus.isNotEmpty()) ApduTimeline(state)
+                    if (instead) {
+                        ApduTreePane(state, tree, folds, Modifier.fillMaxSize())
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize().testTag("apdu-list"), state = list) {
+                            items(shown, key = { it.key }) { ApduItem(state, it, tree) }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -260,7 +312,7 @@ private fun matches(r: ApduRow, word: String) =
     word in r.text.title.uppercase() || r.text.details.any { word in it.uppercase() } || r.text.hidden.isEmpty() && word in r.apdu.data.hex("")
 
 @Composable
-private fun ApduItem(state: AppState, row: ApduRow) {
+private fun ApduItem(state: AppState, row: ApduRow, tree: ApduTree) {
     val marks = LocalMarks.current
     val a = row.apdu
     val open = state.selectedApdu == row.key
@@ -276,6 +328,10 @@ private fun ApduItem(state: AppState, row: ApduRow) {
         }
         Times(a.end - a.start, row.gap, a.response)
         if (open) {
+            // above the details, so that it stays in sight to go there and back
+            tree.partner(row.key)?.let { other ->
+                TextButton(onClick = { state.showApdu(other.key) }, contentPadding = PaddingValues(0.dp)) { Text(if (a.response) "Go to command" else "Go to response") }
+            }
             SelectionContainer { BytesText(a.data, row.segments, row.text.hidden) }
             BytesLegend(a.data, row.segments, row.text.hidden)
             SelectionContainer {

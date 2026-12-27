@@ -28,6 +28,17 @@ import proxview.core.live.Visit
 import proxview.core.trace.CardType
 import proxview.core.trace.Frame
 
+/** Its number, by the name that its type has for it. */
+internal val Visit.title: String
+    get() {
+        val label = when (type) {
+            CardType.A -> "UID"
+            CardType.B -> "PUPI"
+            CardType.F -> "IDm"
+        }
+        return if (id.isEmpty()) "$label not captured" else "$label $id"
+    }
+
 /** A line for each card that was at the reader. */
 @Composable
 fun CardsScreen(state: AppState) {
@@ -47,13 +58,8 @@ private fun VisitItem(state: AppState, v: Visit) {
     Column(Modifier.fillMaxWidth().clickable { state.showInTimeline(v.start, v.end) }.padding(horizontal = 12.dp, vertical = 7.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TypeMark(v.type)
-            val label = when (v.type) {
-                CardType.A -> "UID"
-                CardType.B -> "PUPI"
-                CardType.F -> "IDm"
-            }
             Text(
-                if (v.id.isEmpty()) "$label not captured" else "$label ${v.id}",
+                v.title,
                 Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text("${ms(Frame.tenths(v.start) / 10.0)} ms", color = grey, fontSize = 12.sp)
