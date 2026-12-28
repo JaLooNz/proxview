@@ -5,8 +5,9 @@ timeline against the time limits of ISO/IEC 14443 and EMV, and export. It only l
 
 **[Features](FEATURES.md)** · **[Screenshots](#screenshots)** · **[User guides](#user-guides)** · **[Install](#install)** · **[Build](docs/BUILDING.md)** · **[Architecture](docs/ARCHITECTURE.md)**
 
-> **State:** tested with simulated devices and signals, and with recordings of real cards from older hardware. Not with a real
-> Proxmark 5 yet.
+> **State:** the app is tested with simulated devices and signals, and with recordings of real cards from older hardware. Not with a
+> real Proxmark 5 yet. The firmware's sniffer is: one Proxmark 5 with a payment reader, a type A and a type B card at 106 kbit/s.
+> Higher bit rates, FeliCa, and live frames over Bluetooth or Wi-Fi are still to be tried on the device.
 
 ## Contents
 
@@ -23,9 +24,9 @@ timeline against the time limits of ISO/IEC 14443 and EMV, and export. It only l
 ProxView shows an HF capture as it arrives: every frame marked A, B or FeliCa with its coding and bit rate, the APDUs reassembled
 from the blocks, a timeline against the ISO/IEC 14443 and EMV time limits, the reader's RF field and the device battery.
 
-It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, B and FeliCa sniffer that sends live frames, branch
-[`pm5-sniff-live-field`](https://github.com/JaLooNz/proxmark3/tree/pm5-sniff-live-field) (`pm5-sniff-live-wireless` works too,
-without the RF field). A Proxmark 3 on current firmware works in a basic way over USB: one type at a time, frames after *Stop*,
+It only listens. The device needs a firmware with the combined ISO/IEC 14443 A, B and FeliCa sniffer that sends live frames:
+[`master` of the fork](https://github.com/JaLooNz/proxmark3). The older branches `pm5-sniff-live-field` and
+`pm5-sniff-live-wireless` work too, but with a strong reader they lose type B frames and late answers of a type A card. A Proxmark 3 on current firmware works in a basic way over USB: one type at a time, frames after *Stop*,
 no live view, RF field, battery or higher bit rate.
 
 ## Platforms
