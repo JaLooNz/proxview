@@ -6,8 +6,11 @@ timeline against the time limits of ISO/IEC 14443 and EMV, and export. It only l
 **[Features](FEATURES.md)** · **[Screenshots](#screenshots)** · **[User guides](#user-guides)** · **[Install](#install)** · **[Build](docs/BUILDING.md)** · **[Architecture](docs/ARCHITECTURE.md)**
 
 > **State:** the app is tested with simulated devices and signals, and with recordings of real cards from older hardware. Not with a
-> real Proxmark 5 yet. The firmware's sniffer is: one Proxmark 5 with a payment reader, a type A and a type B card at 106 kbit/s.
-> Higher bit rates, FeliCa, and live frames over Bluetooth or Wi-Fi are still to be tried on the device.
+> real Proxmark 5 yet. The firmware's sniffer is: one Proxmark 5 with a payment reader, a type A and a type B card at 106 kbit/s, and
+> with a PC/SC reader and a phone. The phone's long answers were right only with changes that are not in the firmware's `master` yet.
+> FeliCa polls of a reader came through at 212 and 424 kbit/s. Higher bit rates with type A and B, a FeliCa card, and live frames over
+> Bluetooth or Wi-Fi are still to be tried on the device. The RF field of a live capture is not to be relied on yet: the firmware misses
+> most short pauses of a polling reader.
 
 ## Contents
 
@@ -63,7 +66,8 @@ in [FEATURES.md](FEATURES.md)**. Highlights:
 - **APDUs & transactions** — reassembled from the blocks, chaining joined, TLV and status words; ISO 7816-4, GlobalPlatform and EMV
   (kernels 2 to 8) commands in words; card numbers and PINs masked by default; a card list with decisions.
 - **Timeline** — a bar per frame and APDU, reader above and card below, with the next-frame-allowed windows; pan and zoom.
-- **RF field & battery** — field on/off and its timing against ISO/IEC 14443 and EMV; device battery between captures.
+- **RF field & battery** — field on/off and its timing against ISO/IEC 14443 and EMV; device battery between captures. Short pauses are
+  not reliable yet, see *State* above.
 - **Files & sharing** — `.trace` files, per-card transaction files, `.pvsession`, CSV/text/JSON export, AirDrop/Quick Share/QR.
 
 ## Install

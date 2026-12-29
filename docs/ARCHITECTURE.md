@@ -90,6 +90,7 @@ The times in the files stay those of the whole recording.
 
 1. A run of the app with a real Proxmark 5: each link, a long capture, a weak signal. The firmware's sniffer has had one, over USB and with
    the desktop client. Its watch of the reader's field missed most of the short pauses there, so the RF field of a live capture is not to be relied on yet.
+   A change that is not in its `master` yet found all of them at a second reader, without a card.
 2. The numbers of an APDU next to its bar, measuring between two points of the timeline.
 3. JSON lines over TCP while a capture runs, for other programs.
 4. Older firmware without live frames: fetch the trace at the end.

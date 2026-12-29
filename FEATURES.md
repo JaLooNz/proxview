@@ -11,7 +11,8 @@ against ISO/IEC 14443 and EMV — live, on Windows, Linux, Android and iOS. It o
 - **Transactions**: besides the whole recording, a file per card, cut when the card leaves or after a pause you choose.
 - **Sessions**: a capture with a note, the log and your place, in one `.pvsession` that reopens on any of the four systems.
 - **Battery and RF field**: the device battery between captures; when the reader's field comes and goes (with the field-watch
-  firmware), including the off and first-command times against ISO/IEC 14443 and EMV.
+  firmware), including the off and first-command times against ISO/IEC 14443 and EMV. On a Proxmark 5 the firmware still misses most
+  short pauses of a polling reader.
 
 ## Frames
 
@@ -29,7 +30,9 @@ against ISO/IEC 14443 and EMV — live, on Windows, Linux, Android and iOS. It o
 - **Tree**: cards, their commands and under each command its response; a tap goes to it in the list and the timeline. An open
   command leads to its response and back. Next to the list on a wide screen, in its place on a phone.
 - **Commands**: P1/P2 and class in words for ISO/IEC 7816-4, GlobalPlatform (with secure channels) and EMV (contact, and
-  the contactless kernels 2 to 8 with their data storage). PDOL, CDOL and DSDOL requests and log entries get their names.
+  the contactless kernels 2 to 8 with their data storage; tested with one real payment only, a public sample of the
+  Proxmark3 project).
+  PDOL, CDOL and DSDOL requests and log entries get their names.
 - **Values**: dates, amounts, currencies, AIP, AFL, TVR, verification methods, action codes, terminal capabilities, qualifiers,
   biometry and more of EMV in words. Where kernels give a tag different meanings, the one that reads the application counts.
 - **Cards**: a line per card with its number, applications, decision, time and errors; a tap jumps to its part of the capture.
