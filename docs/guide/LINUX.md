@@ -111,7 +111,7 @@ Show frames: the blocks it came in
 ![Show frames: the blocks it came in](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/linux-tap-show-frames.png)
 
 **RF field:** with the firmware `fullimage-live-field.elf` the lane at the bottom shows the steps of the reader's field and where it was off. The heights compare
-within a capture only: they change with the place of the antenna and are no field strength. The list has a
+within a capture only: they change with the place of the antenna and are no field strength. The firmware's `master` still misses most pauses of 5 to 13 ms, so the off times are not complete. The list has a
 line when it comes or goes; between polling commands without an answer that is only counted. A `.trace` file has no place for it, the app keeps it in a `.field` file next to it. To send both, share or save a session.
 
 | The field in the list, button *RF field* | On the timeline | Off times against the limits |
