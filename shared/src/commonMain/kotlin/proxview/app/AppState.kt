@@ -37,7 +37,15 @@ import proxview.core.transport.DeviceRef
 import proxview.core.transport.LinkKind
 import proxview.core.transport.LinkProvider
 
-enum class Tab(val label: String) { FRAMES("Frames"), CARDS("Cards"), APDUS("APDUs"), TIMELINE("Timeline"), FILES("Files"), LOG("Log") }
+/** The places of the app. A session keeps the name of the one it was in */
+enum class Tab(val label: String) {
+    FRAMES("Frames"), CARDS("Cards"), APDUS("APDUs"), TIMELINE("Timeline"), FILES("Recent captures"), LOG("Log"),
+    CONNECTION("Connection"), SETTINGS("Settings"),
+    ;
+
+    /** A view of the capture that is open, not a place of the app around it */
+    val view get() = ordinal <= TIMELINE.ordinal
+}
 
 class LogLine(val stamp: String, val text: String, val warning: Boolean)
 
@@ -198,7 +206,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         link = provider to ref
         single = c.single
         types = c.capabilities?.types.orEmpty()
-        if (single && type !in types) type = types.first()
+        if (single && type !in types) types.firstOrNull()?.let { type = it }
         battery = if (single) null else c.battery()
         watchBattery(c)
         if (automatic && c.state.value == DeviceState.READY) begin(c)
@@ -421,6 +429,12 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
     }
 
     override fun finished(error: String?) {
+        // the firmware may have turned out to have no combined sniffer
+        client?.let { c ->
+            single = c.single
+            types = c.capabilities?.types.orEmpty()
+            if (single && type !in types) types.firstOrNull()?.let { type = it }
+        }
         model.finish()
         version++
         file?.close()
@@ -457,6 +471,28 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         selectedApdu = null
         version++
     }
+
+    /** File, New capture: a capture of its own, the one that is open stays saved as it is */
+    fun newCapture() {
+        if (sniffing) return
+        when {
+            // a new recording at once: what was open is in its file already
+            deviceState == DeviceState.READY -> {
+                tab = Tab.FRAMES
+                start()
+            }
+            // the link is on its way, Start comes with it
+            client != null -> {}
+            // nothing to record with yet: the links
+            else -> {
+                closeCapture()
+                tab = Tab.CONNECTION
+            }
+        }
+    }
+
+    /** File, Save: the session under the name of what is open, `hf-1.trace` becomes `hf-1.pvsession` */
+    fun save(): Job = saveSession(title.substringBeforeLast('.'), sessionNote)
 
     /** Back to the start screen. */
     fun closeCapture() {
@@ -562,7 +598,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
         model.finish()
         version++
         if (model.foreign) note("$name does not look like ISO/IEC 14443 or FeliCa: probably a recording of another kind of card", true)
-        tab = if (tab == Tab.FILES) Tab.FRAMES else tab
+        tab = if (tab.view) tab else Tab.FRAMES
         if (place != null) place.restore() else if (session != null) restore(session)
     }
 
@@ -610,7 +646,7 @@ class AppState(val platform: Platform, private val scope: CoroutineScope) : Capt
             trace = old?.trace ?: stored,
             capture = old?.capture ?: from,
             note = text,
-            tab = if (tab == Tab.FILES) "" else tab.name,
+            tab = if (tab.view) tab.name else "",
             span = span?.let { it.from to it.to },
             frame = (rows.firstOrNull { it.key == selectedFrame } as? Row.FrameRow)?.frame?.number,
             apdu = apdus.indexOfFirst { it.key == selectedApdu }.takeIf { it >= 0 },

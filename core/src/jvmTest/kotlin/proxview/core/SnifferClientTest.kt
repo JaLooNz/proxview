@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.delay
 import proxview.core.device.CaptureListener
+import proxview.core.device.Capabilities
 import proxview.core.device.Cmd
 import proxview.core.device.DeviceState
 import proxview.core.device.Packets
@@ -31,7 +32,7 @@ import proxview.core.transport.LinkKind
 import proxview.core.transport.Transport
 
 /** Answers like a PM5: 20 bytes at a time, as over BLE. */
-private class FakeDevice(val wire: ByteArray, val caps: ByteArray = resource("capabilities.bin"), val silent: Boolean = false) : Transport {
+private class FakeDevice(val wire: ByteArray, val caps: ByteArray = resource("capabilities.bin"), val silent: Boolean = false, val combined: Boolean = true) : Transport {
     override val device = DeviceRef(LinkKind.BLE, "x", "x")
     private val out = Channel<ByteArray>(Channel.UNLIMITED)
     override val incoming: Flow<ByteArray> = out.consumeAsFlow()
@@ -57,7 +58,9 @@ private class FakeDevice(val wire: ByteArray, val caps: ByteArray = resource("ca
         when (cmd) {
             Cmd.CAPABILITIES -> reply(cmd, caps)
             Cmd.BATTERY -> battery?.let { reply(cmd, it) }
-            Cmd.HF_SNIFF_AB -> {
+            Cmd.HF_SNIFF_AB -> if (!combined) {
+                reply(cmd, status = Cmd.NOT_IMPLEMENTED)
+            } else {
                 assertEquals(3, data[8].toInt())
                 send(wire)
             }
@@ -113,6 +116,44 @@ class SnifferClientTest {
             client.close()
         }
         r
+    }
+
+    /** The bits of the struct moved over the versions: a Proxmark 3 is not taken for a PM5, an old one has its sniffers */
+    @Test
+    fun capabilitiesOfOtherFirmware() {
+        fun caps(version: Int) = ByteArray(16).also {
+            it[0] = version.toByte()
+            it[10] = 0x50       // HF sniffer, type A
+            it[12] = 0x10       // is_pm5 from version 8, before something else
+        }
+        Capabilities(caps(6)).let {
+            assertEquals(false, it.isPm5)
+            assertEquals(listOf(CardType.A), it.types)
+        }
+        assertTrue(Capabilities(caps(8)).isPm5)
+        Capabilities(ByteArray(12).also { it[0] = 4 }).let {
+            assertEquals(false, it.isPm5)
+            assertTrue(it.hfSniff)
+            assertEquals(CardType.entries.toList(), it.types)
+        }
+    }
+
+    /** A firmware of a PM5 without the combined sniffer: from then on one type at a time */
+    @Test
+    fun withoutTheCombinedSniffer() = runBlocking {
+        val r = Recorder()
+        val client = SnifferClient(FakeDevice(ByteArray(0), combined = false), this)
+        withTimeout(10_000) {
+            client.connect()
+            assertEquals(false, client.single)
+            client.start(true, r)
+            while (!r.done) delay(5)
+        }
+        assertTrue("one type at a time" in r.error.orEmpty(), r.error)
+        assertEquals(false, client.combined)
+        assertTrue(client.single)
+        assertEquals(DeviceState.READY, client.state.value)
+        client.close()
     }
 
     @Test

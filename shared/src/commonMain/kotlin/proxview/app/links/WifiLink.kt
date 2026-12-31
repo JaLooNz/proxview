@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import proxview.core.transport.DeviceRef
 import proxview.core.transport.LinkException
@@ -50,7 +51,8 @@ private class WifiTransport(override val device: DeviceRef) : Transport {
     override suspend fun open() {
         val host = device.id.substringBeforeLast(':')
         val port = device.id.substringAfterLast(':').toInt()
-        val s = withTimeoutOrNull(8000) { aSocket(selector).tcp().connect(host, port) { noDelay = true } }
+        // not on the main thread: the name of the host is looked up while connecting, Android forbids that there
+        val s = withContext(Dispatchers.Default) { withTimeoutOrNull(8000) { aSocket(selector).tcp().connect(host, port) { noDelay = true } } }
             ?: throw LinkException("No answer from ${device.id}")
         socket = s
         output = s.openWriteChannel(autoFlush = true)

@@ -41,8 +41,12 @@ fun FilesScreen(state: AppState) {
             Text("Every capture is saved while it runs.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             if (state.platform.canPick) OutlinedButton(onClick = { state.pickFile() }) { Text("Open a file") }
         }
-        if (!state.sniffing) RecordingOptions(state)
-        Folders(state)
+        Text(
+            "In the ${if (state.storage.onDevice) "device folder" else "app folder"}, Settings has the choice",
+            Modifier.padding(start = 12.dp, bottom = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         HorizontalDivider()
         if (state.files.isEmpty()) Text("No captures in this folder", Modifier.padding(12.dp))
         LazyColumn(Modifier.fillMaxSize()) {
@@ -80,8 +84,9 @@ fun FilesScreen(state: AppState) {
     }
 }
 
+/** Where captures go. In Settings */
 @Composable
-private fun Folders(state: AppState) {
+internal fun Folders(state: AppState) {
     val s = state.storage
     val free = !state.sniffing
     Folder("App folder", s.appFolder, !s.onDevice, free) { state.useDeviceFolder(false) }

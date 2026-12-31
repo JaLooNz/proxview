@@ -155,7 +155,6 @@ fun FramesScreen(state: AppState) {
                                 if (row.change.on) "\u25B2 RF field on" else "\u25BC RF field off",
                                 Modifier.weight(1f), color = LocalMarks.current.field, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                             )
-                            Text("${ms(Frame.tenths(row.change.at) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
                         FieldTimes(row)
                     }
@@ -219,9 +218,9 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
             Text(row.text.title, Modifier.weight(1f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (f.crc == CrcState.BAD) Text("CRC", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             if (row.late) Text("Time", color = marks.bad, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("${ms(f.startUs)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            TimesAside(f.end - f.start, row.gap, f.response)
         }
-        Times(f.end - f.start, row.gap, f.response, row.modulation)
+        Row(Modifier.padding(vertical = 2.dp)) { Mark(row.modulation.short, marks.types.getValue(row.modulation.type), strong = row.modulation.change != null) }
         if (open) {
             SelectionContainer { BytesText(f.data, row.segments) }
             BytesLegend(f.data, row.segments)
@@ -233,7 +232,7 @@ private fun FrameItem(state: AppState, row: LiveRow.FrameRow) {
             BytesText(f.data, row.segments, maxLines = 2)
         }
         if (open) {
-            Text("${f.data.size} bytes, ${ms(f.endUs - f.startUs)} ms, CRC ${f.crc.name.lowercase()}", fontSize = 12.sp)
+            Text("${f.data.size} bytes, ${ms(f.endUs - f.startUs)} ms, CRC ${f.crc.name.lowercase()}, at ${ms(f.startUs)} ms from the start", fontSize = 12.sp)
             if (f.parityErrors.isNotEmpty()) Text("Wrong parity: byte ${f.parityErrors.joinToString { (it + 1).toString() }}", color = marks.bad, fontSize = 12.sp)
             for (l in row.limits) Text(l.text(), color = if (l.met) MaterialTheme.colorScheme.onSurface else marks.bad, fontSize = 12.sp)
             TextButton(onClick = { state.showInTimeline(f.start, f.end) }) { Text("Show in timeline") }
@@ -324,10 +323,10 @@ private fun ApduItem(state: AppState, row: ApduRow, tree: ApduTree) {
             Text(if (a.response) "\u2190" else "\u2192", color = if (a.response) marks.card else marks.reader, fontWeight = FontWeight.Bold)
             TypeMark(a.type)
             Text(row.text.title, Modifier.weight(1f), color = if (row.text.error) marks.bad else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
-            Text("${ms(Frame.tenths(a.start) / 10.0)} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            TimesAside(a.end - a.start, row.gap, a.response)
         }
-        Times(a.end - a.start, row.gap, a.response)
         if (open) {
+            Text("At ${ms(Frame.tenths(a.start) / 10.0)} ms from the start", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // above the details, so that it stays in sight to go there and back
             tree.partner(row.key)?.let { other ->
                 TextButton(onClick = { state.showApdu(other.key) }, contentPadding = PaddingValues(0.dp)) { Text(if (a.response) "Go to command" else "Go to response") }

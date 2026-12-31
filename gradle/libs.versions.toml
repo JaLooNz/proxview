@@ -13,6 +13,7 @@ ktor = "3.3.2"
 [libraries]
 androidx-core = { module = "androidx.core:core-ktx", version = "1.17.0" }
 compose-activity = { module = "androidx.activity:activity-compose", version = "1.13.0" }
+compose-backhandler = { module = "org.jetbrains.compose.ui:ui-backhandler", version.ref = "compose" }
 coroutines = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }

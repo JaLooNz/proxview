@@ -10,6 +10,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.longClick
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -61,6 +64,17 @@ import proxview.core.transport.LinkException
 import proxview.core.transport.LinkKind
 import proxview.core.transport.LinkProvider
 import proxview.core.transport.Transport
+
+/** A place or an action of the menu, not the tab of the same name: behind the menu button in a narrow window, beside the content in a wide one */
+@OptIn(ExperimentalTestApi::class)
+private fun DesktopComposeUiTest.menu(label: String) {
+    if (onAllNodesWithContentDescription("Menu").fetchSemanticsNodes().isNotEmpty()) {
+        onNodeWithContentDescription("Menu").performClick()
+        waitForIdle()
+    }
+    onNode(hasText(label) and hasClickAction() and hasAnyAncestor(hasTestTag("menu"))).performClick()
+    waitForIdle()
+}
 
 private fun sample(name: String) = File("../core/src/jvmTest/resources/$name").readBytes()
 
@@ -178,6 +192,29 @@ class AppTest {
         waitForIdle()
         val image = Image.makeFromBitmap(captureToImage().asSkiaBitmap())
         File("build/screenshots").apply { mkdirs() }.resolve("$name.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+    }
+
+    /** File, New capture: to the links without a device, a recording at once with one; File, Save keeps it as a session */
+    @Test
+    fun fileMenu() = runDesktopComposeUiTest(width = 420, height = 860) {
+        val platform = TestPlatform()
+        val state = AppState(platform, CoroutineScope(OneAtATime()))
+        setContent { App(state) }
+        menu("New capture")
+        assertEquals(Tab.CONNECTION, state.tab)
+        onNodeWithText("Test device").performClick()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
+        menu("New capture")
+        waitUntil(timeoutMillis = 5000) { state.model.frames > 20 }
+        assertEquals(Tab.FRAMES, state.tab)
+        assertTrue(state.sniffing)
+        onNodeWithText("Stop").performClick()
+        waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
+        val capture = state.title
+        menu("Save")
+        waitForIdle()
+        assertEquals(capture.substringBeforeLast('.') + ".pvsession", state.title)
+        assertEquals(null, state.error)
     }
 
     @Test
@@ -300,7 +337,7 @@ class AppTest {
         state.importFile("a day at the door.trace", ApduSample.visits())
         setContent { App(state) }
         waitForIdle()
-        onNodeWithText("Cards").performClick()
+        menu("Cards")
         waitForIdle()
         assertEquals(3, state.visits.size)
         onNodeWithText("UID 08A1B2C3").assertExists()
@@ -369,11 +406,14 @@ class AppTest {
         onNodeWithText("Test device").performClick()
         waitUntil(timeoutMillis = 5000) { state.deviceState == DeviceState.READY }
         waitForIdle()
+        // one type at a time, chosen in Settings
+        menu("Settings")
         onNodeWithText("Type B").performClick()
         waitForIdle()
         assertEquals(CardType.B, state.type)
         onNodeWithText("Type A").performClick()
         waitForIdle()
+        onNodeWithText("Test device is ready, Type A").assertExists()
         picture("older-ready")
         onNodeWithText("Start").performClick()
         waitForIdle()
@@ -678,13 +718,13 @@ class AppTest {
         shot("connect")
         state.importFile("card at the door.trace", ApduSample.trace())
         waitForIdle()
-        onNodeWithText("Frames").performClick()
+        menu("Frames")
         shot("frames")
         state.goToFrame(state.rows.filterIsInstance<Row.FrameRow>().first { it.frame.name == "ATS" }.key)
         shot("tap-frame")
         state.goToFrame(state.rows.filterIsInstance<Row.FrameRow>().first { it.frame.name == "I-block" }.key)
         shot("tap-block")
-        onNodeWithText("APDUs").performClick()
+        menu("APDUs")
         shot("apdus")
         onNode(hasText(state.apdus[0].text.title) and hasAnyAncestor(hasTestTag("apdu-list"))).performClick()
         waitForIdle()
@@ -697,10 +737,10 @@ class AppTest {
         }
         state.goToApdu(state.apdus[3].key)
         shot("tap-response")
-        onNodeWithText("Files").performClick()
+        menu("Recent captures")
         waitForIdle()
         state.span = TimeSpan.around(state.model.start, state.model.end)
-        onNodeWithText("Timeline").performClick()
+        menu("Timeline")
         shot("timeline")
         val a = state.apdus[2]
         state.showInTimeline(state.apdus[1].apdu.start, state.apdus[3].apdu.end)
@@ -718,17 +758,17 @@ class AppTest {
         waitForIdle()
         assertEquals(Tab.FRAMES, state.tab)
         shot("tap-show-frames")
-        onNodeWithText("Files").performClick()
+        menu("Recent captures")
         shot("files")
         onNodeWithText("Share").performClick()
         shot("tap-share")
         onNodeWithText("Cancel").performClick()
         waitForIdle()
-        onNodeWithText("Save session").performClick()
+        menu("Save as…")
         shot("tap-save-session")
         onNodeWithText("Cancel").performClick()
         waitForIdle()
-        onNodeWithText("Log").performClick()
+        menu("Log")
         shot("log")
     }
 

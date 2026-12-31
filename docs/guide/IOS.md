@@ -108,9 +108,9 @@ Captures are in the Files app under *On My iPhone, ProxView*, or in a folder tha
 
 **AirDrop and more** opens the share sheet of iOS. A trace that comes over AirDrop opens in ProxView.
 
-| Files | Tap Share | Tap Save session |
+| Recent captures | Tap Share | File, Save as… |
 |---|---|---|
-| ![Files](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-files.png) | ![Tap Share](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-share.png) | ![Tap Save session](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-save-session.png) |
+| ![Recent captures](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-files.png) | ![Tap Share](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-share.png) | ![File, Save as…](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/ios-tap-save-session.png) |
 
 | Log |
 |---|

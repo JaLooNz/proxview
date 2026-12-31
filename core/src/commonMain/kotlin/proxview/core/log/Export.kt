@@ -51,9 +51,17 @@ object Export {
         return TraceParser().parse(trace).map(decoder::decode)
     }
 
+    /** The version of the table, that of `trace export` of the desktop client: test tools read the first line */
+    private const val CSV_VERSION = "1.0.0"
+    private val CAPTURE_TIME = Regex("(\\d{4})(\\d{2})(\\d{2})-(\\d{2})(\\d{2})(\\d{2})")
+
+    /** The time in a capture's name, `hf-20261231-185617`, the way the desktop client writes it: `2026-12-31-18-56-17` */
+    internal fun csvStamp(stamp: String) =
+        CAPTURE_TIME.find(stamp)?.destructured?.let { (y, mo, d, h, mi, s) -> "$y-$mo-$d-$h-$mi-$s" } ?: stamp
+
     /** The table of `trace export` of the desktop client. */
     private fun csv(trace: ByteArray, stamp: String) = buildString {
-        append("\uFEFF# Trace ProxView $stamp\n")
+        append("\uFEFF# Trace ProxView Version: $CSV_VERSION ${csvStamp(stamp)}\n")
         append("number;direction (P,L,none);frame name;frame bytes;modulation type (A,B,F,V,none);starting time (\u00B5s);end time (\u00B5s)\n")
         for (f in frames(trace)) {
             append(f.number).append(';').append(if (f.response) 'L' else 'P').append(';').append(f.name).append(';')

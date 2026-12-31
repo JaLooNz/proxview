@@ -113,9 +113,9 @@ Captures go to the folder of the app, or to one that you choose, on an SD card a
 
 **AirDrop, Quick Share** reaches iPhones, iPads and Macs from phones whose Quick Share supports that; the other side sets AirDrop to *Everyone for 10 minutes*. **QR code** works with any phone in the same Wi-Fi. **Another app** opens the share sheet.
 
-| Files | Tap Share | Tap Save session |
+| Recent captures | Tap Share | File, Save as… |
 |---|---|---|
-| ![Files](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-files.png) | ![Tap Share](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-share.png) | ![Tap Save session](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-save-session.png) |
+| ![Recent captures](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-files.png) | ![Tap Share](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-share.png) | ![File, Save as…](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/android-tap-save-session.png) |
 
 | Log |
 |---|

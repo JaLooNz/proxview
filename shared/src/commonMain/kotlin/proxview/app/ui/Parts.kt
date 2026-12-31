@@ -56,15 +56,13 @@ fun RecordingOptions(state: AppState) {
     }
 }
 
+/** File, Save as: a name and a note for the session */
 @Composable
-fun SaveSession(state: AppState) {
-    var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = true }) { Text("Save session") }
-    if (!open) return
+fun SaveSessionDialog(state: AppState, close: () -> Unit) {
     var name by remember { mutableStateOf(state.title.substringBeforeLast('.')) }
     var note by remember { mutableStateOf(state.sessionNote) }
     AlertDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = close,
         title = { Text("Save session") },
         text = {
             Column {
@@ -75,11 +73,11 @@ fun SaveSession(state: AppState) {
         },
         confirmButton = {
             TextButton(onClick = {
-                open = false
+                close()
                 state.saveSession(name, note)
             }, enabled = name.isNotBlank()) { Text("Save") }
         },
-        dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
     )
 }
 

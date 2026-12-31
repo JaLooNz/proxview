@@ -26,7 +26,6 @@ import proxview.app.AppState
 import proxview.core.live.Timeline
 import proxview.core.live.Visit
 import proxview.core.trace.CardType
-import proxview.core.trace.Frame
 
 /** Its number, by the name that its type has for it. */
 internal val Visit.title: String
@@ -62,11 +61,11 @@ private fun VisitItem(state: AppState, v: Visit) {
                 v.title,
                 Modifier.weight(1f), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text("${ms(Frame.tenths(v.start) / 10.0)} ms", color = grey, fontSize = 12.sp)
+            // how long, at the right as in the lists of frames and APDUs
+            Mark("took ${Timeline.length((v.end - v.start).toDouble())}", marks.card, strong = true)
         }
         for (a in v.applications) Text(if (a.label.isEmpty()) a.aid else "${a.label}, ${a.aid}", fontSize = 13.sp, fontFamily = if (a.label.isEmpty()) FontFamily.Monospace else null)
         FlowRow(Modifier.padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Mark("took ${Timeline.length((v.end - v.start).toDouble())}", marks.card, strong = true)
             if (v.random) Mark("random number", grey)
             if (v.decision.isNotEmpty()) Mark(v.decision, marks.reader)
             Mark(count(v.frames, "frame"), grey)

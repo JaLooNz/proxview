@@ -35,6 +35,7 @@ kotlin {
             implementation(compose.foundation)
             implementation(compose.material3)
             implementation(compose.ui)
+            implementation(libs.compose.backhandler)
             implementation(libs.kable)
             implementation(libs.ktor.network)
         }

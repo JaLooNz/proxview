@@ -107,13 +107,23 @@ class PacketReader {
 /** What the firmware says it can do, `capabilities_t`. */
 class Capabilities(d: ByteArray) {
     val version = if (d.isNotEmpty()) d.u8(0) else 0
-    val isPm5 = bit(d, 12, 4)
-    val hfSniff = bit(d, 10, 4)
 
-    /** What a sniffer for one type is there for */
-    val types = listOfNotNull(CardType.A.takeIf { bit(d, 10, 6) }, CardType.B.takeIf { bit(d, 10, 7) }, CardType.F.takeIf { bit(d, 11, 1) })
+    /** From version 6 on the bits of HF are where they are read here, firmware before has fewer fields in front of them */
+    private val known = version >= KNOWN
+
+    /** In the struct from version 8 on. Before, the bit is something else, or not there */
+    val isPm5 = version >= PM5 && bit(d, 12, 4)
+    val hfSniff = !known || bit(d, 10, 4)
+
+    /** What a sniffer for one type is there for. Older firmware: all of them, it answers for the one it does not have */
+    val types = if (!known) CardType.entries.toList() else listOfNotNull(CardType.A.takeIf { bit(d, 10, 6) }, CardType.B.takeIf { bit(d, 10, 7) }, CardType.F.takeIf { bit(d, 11, 1) })
 
     private fun bit(d: ByteArray, i: Int, n: Int) = i < d.size && d.u8(i) ushr n and 1 != 0
+
+    private companion object {
+        const val KNOWN = 6
+        const val PM5 = 8
+    }
 }
 
 /** Head of a live packet, `sniff_live_t`. */

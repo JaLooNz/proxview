@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -331,6 +332,18 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
             label(measurer, t.label, small, x(t.at) + 3.dp.toPx(), 6.dp.toPx(), Float.MAX_VALUE)
         }
         val least = 2.dp.toPx()
+        // a line where each command starts, through all lanes: a command and what answers it stand between two
+        lanes.firstOrNull { !it.response && it != Lane.TIMES && it != Lane.FIELD }?.let { lane ->
+            val all = if (lane.apdu) model.apduBars else model.frameBars
+            var last = Float.NEGATIVE_INFINITY
+            for (b in Timeline.visible(all, span, size.width.toInt())) {
+                if (b.response) continue
+                val at = x(b.start.toDouble())
+                if (at < 0 || at > size.width || at - last < SEPARATOR_ROOM.dp.toPx()) continue
+                drawLine(scheme.outlineVariant, Offset(at, axis), Offset(at, size.height), 1.dp.toPx())
+                last = at
+            }
+        }
         lanes.forEachIndexed { i, lane ->
             val (top, laneHeight) = places[i]
             drawLine(scheme.outlineVariant, Offset(0f, top), Offset(size.width, top))
@@ -361,8 +374,9 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                 limit(color, left, maxOf(end, left + least), y, height, open = to == null)
             }
             for (b in bars) {
-                bar(b, top, laneHeight, x, least, if (lane.response) marks.card else marks.reader, marks.types.getValue(b.type), marks.bad, scheme.background, measurer)
+                bar(b, top, laneHeight, x, least, if (lane.response) marks.card else marks.reader, marks.types.getValue(b.type), marks.bad, scheme.background, measurer, named = lane.response)
             }
+            if (!lane.response) commandNames(bars, span, top, laneHeight, x, scheme.onSurface, scheme.background, measurer)
             // the one that is open in the list, whatever is drawn together with it
             val key = if (lane.apdu) state.selectedApdu else state.selectedFrame
             if (key != null) all.firstOrNull { it.key == key && it.response == lane.response }?.let { b ->
@@ -372,7 +386,11 @@ private fun Chart(state: AppState, span: TimeSpan, lanes: List<Lane>, iso: Boole
                 drawRect(scheme.onBackground, Offset(left - room, top + laneHeight * BAR_TOP - room), Size(right - left + 2 * room, laneHeight * BAR_HEIGHT + 2 * room), style = Stroke(2.dp.toPx()))
             }
             label(measurer, lane.label, small, 4.dp.toPx(), top + 1.dp.toPx(), size.width)
-            if (!lane.apdu) rates(model.rateChanges, lane.response, span, top, laneHeight, x, marks, measurer)
+            // the bit rates where single frames can be told apart, else where the type changes: there are fewer of those
+            if (!lane.apdu) {
+                if (span.length <= RATES_SPAN) rates(model.rateChanges, lane.response, span, top, laneHeight, x, marks, measurer)
+                else typeChanges(bars, top, laneHeight, x, marks, measurer)
+            }
         }
         if (fine) fineMark(measurer, scheme.primary, scheme.onPrimary)
     }
@@ -577,24 +595,42 @@ private fun DrawScope.fieldTimes(times: List<CaptureModel.FieldTime>, iso: Boole
 }
 
 /** A line where a side goes on at another bit rate, with both rates if there is room. */
+/** Up to this much on the screen the bit rates of single frames are shown: 50 ms */
+private const val RATES_SPAN = 50_000 * TimeSpan.PERIODS_PER_US
+
 private fun DrawScope.rates(changes: List<CaptureModel.RateChange>, response: Boolean, span: TimeSpan, top: Float, height: Float, x: (Double) -> Float, marks: Marks, measurer: TextMeasurer) {
     var free = 0f
     for (c in changes) {
         val m = c.modulation
         if (m.response != response || c.at < span.from || c.at > span.to) continue
-        val color = marks.types.getValue(m.type)
-        val at = x(c.at.toDouble())
-        drawLine(color, Offset(at, top), Offset(at, top + height), 2.dp.toPx())
-        val layout = measurer.measure(m.shortChange.orEmpty(), TextStyle(fontSize = 10.sp, color = marks.ground), softWrap = false, maxLines = 1)
-        val room = 3.dp.toPx()
-        val wide = layout.size.width + 2 * room
-        // to the left of the line at the right end of the screen
-        val left = if (at + wide > size.width) at - wide else at
-        if (left < free) continue
-        drawRect(color, Offset(left, top), Size(wide, layout.size.height.toFloat()))
-        drawText(layout, topLeft = Offset(left + room, top))
-        free = left + wide
+        free = change(x(c.at.toDouble()), m.shortChange.orEmpty(), marks.types.getValue(m.type), free, top, height, marks, measurer)
     }
+}
+
+/** Where one side goes on with another type, A to FeliCa for one. The bars of one lane, in their order */
+private fun DrawScope.typeChanges(bars: List<Bar>, top: Float, height: Float, x: (Double) -> Float, marks: Marks, measurer: TextMeasurer) {
+    var free = 0f
+    var last: CardType? = null
+    for (b in bars) {
+        val was = last
+        last = b.type
+        if (was == null || was == b.type) continue
+        free = change(x(b.start.toDouble()), "${was.short} → ${b.type.short}", marks.types.getValue(b.type), free, top, height, marks, measurer)
+    }
+}
+
+/** A line through the lane and a label at its top, only where the one before leaves room. Where the next may begin */
+private fun DrawScope.change(at: Float, text: String, color: Color, free: Float, top: Float, height: Float, marks: Marks, measurer: TextMeasurer): Float {
+    drawLine(color, Offset(at, top), Offset(at, top + height), 2.dp.toPx())
+    val layout = measurer.measure(text, TextStyle(fontSize = 10.sp, color = marks.ground), softWrap = false, maxLines = 1)
+    val room = 3.dp.toPx()
+    val wide = layout.size.width + 2 * room
+    // to the left of the line at the right end of the screen
+    val left = if (at + wide > size.width) at - wide else at
+    if (left < free) return free
+    drawRect(color, Offset(left, top), Size(wide, layout.size.height.toFloat()))
+    drawText(layout, topLeft = Offset(left + room, top))
+    return left + wide
 }
 
 private fun DrawScope.limit(color: Color, from: Float, to: Float, y: Float, height: Float, open: Boolean) {
@@ -611,7 +647,40 @@ private fun DrawScope.limit(color: Color, from: Float, to: Float, y: Float, heig
     }
 }
 
-private fun DrawScope.bar(b: Bar, top: Float, height: Float, x: (Double) -> Float, least: Float, color: Color, type: Color, bad: Color, text: Color, measurer: TextMeasurer) {
+/** Room between two separators of commands, closer ones are left out */
+private const val SEPARATOR_ROOM = 8
+
+/** Room a command's name needs, less and it is left out */
+private const val NAME_ROOM = 24
+
+/**
+ * The name of each command over all of its time, from it to the next command, larger than in a bar. In the bar when it
+ * fits there, else in the free time behind it, at the height of the bars: the limits are above and below them
+ */
+private fun DrawScope.commandNames(bars: List<Bar>, span: TimeSpan, top: Float, height: Float, x: (Double) -> Float, color: Color, onBar: Color, measurer: TextMeasurer) {
+    val style = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    val y = top + height * BAR_TOP
+    val h = height * BAR_HEIGHT
+    val room = 3.dp.toPx()
+    for ((i, b) in bars.withIndex()) {
+        if (b.label.isEmpty()) continue
+        val start = x(b.start.toDouble())
+        val until = minOf(x(bars.getOrNull(i + 1)?.start?.toDouble() ?: span.to), size.width)
+        if (until < 0 || start > size.width) continue
+        val end = x(b.end.toDouble())
+        val layout = measurer.measure(b.label, style.copy(color = color), softWrap = false, maxLines = 1)
+        val inBar = end - maxOf(start, 0f) > layout.size.width + 2 * room
+        val from = if (inBar) maxOf(start, 0f) + room else maxOf(end, 0f) + room
+        if (until - from < NAME_ROOM.dp.toPx()) continue
+        val at = Offset(from, y + (h - layout.size.height) / 2)
+        clipRect(from, y, until - room, y + h) {
+            if (inBar) drawText(measurer.measure(b.label, style.copy(color = onBar), softWrap = false, maxLines = 1), topLeft = at) else drawText(layout, topLeft = at)
+        }
+    }
+}
+
+/** `named`: with its name in it when it fits. Not for commands, [commandNames] has theirs */
+private fun DrawScope.bar(b: Bar, top: Float, height: Float, x: (Double) -> Float, least: Float, color: Color, type: Color, bad: Color, text: Color, measurer: TextMeasurer, named: Boolean = true) {
     val left = x(b.start.toDouble()).coerceIn(-4f, size.width + 4f)
     val right = maxOf(x(b.end.toDouble()), left + least).coerceIn(-4f, size.width + 8f)
     val y = top + height * BAR_TOP
@@ -623,7 +692,7 @@ private fun DrawScope.bar(b: Bar, top: Float, height: Float, x: (Double) -> Floa
     drawRect(text, Offset(left, y + strip), Size(right - left, 1f))
     if (b.bad) drawRect(bad, Offset(left, y + h), Size(right - left, 2.dp.toPx()))
     val visible = maxOf(left, 0f)
-    if (right - visible > 26.dp.toPx() && b.label.isNotEmpty()) {
+    if (named && right - visible > 26.dp.toPx() && b.label.isNotEmpty()) {
         clipRect(visible, y, minOf(right, size.width), y + h) {
             label(measurer, b.label, TextStyle(fontSize = 11.sp, color = text), visible + 3.dp.toPx(), y + strip + 1.dp.toPx(), Float.MAX_VALUE)
         }

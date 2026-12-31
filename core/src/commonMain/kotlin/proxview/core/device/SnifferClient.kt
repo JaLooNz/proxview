@@ -98,8 +98,12 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
         return withTimeoutOrNull(timeoutMs) { answer.await() }.also { waiting = null }
     }
 
+    /** False once the firmware said it has no combined sniffer: then one type at a time, as with older hardware */
+    var combined = true
+        private set
+
     /** Older hardware: one type at a time, and the frames come at the end, out of the memory of the device */
-    val single get() = capabilities?.isPm5 == false
+    val single get() = capabilities?.isPm5 == false || !combined
 
     /** `type`: for older hardware. `felica`: for the Proxmark 5, besides A and B */
     suspend fun start(felica: Boolean, listener: CaptureListener, type: CardType = CardType.A) {
@@ -168,7 +172,11 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
     private fun handle(p: Packet) {
         waiting?.let { (cmd, answer) -> if (p.command == cmd) answer.complete(p) }
         when (p.command) {
-            Cmd.HF_SNIFF_A, Cmd.HF_SNIFF_B, Cmd.HF_SNIFF_FELICA -> if (single && fetching == null && (_state.value == DeviceState.SNIFFING || _state.value == DeviceState.STOPPING)) {
+            Cmd.HF_SNIFF_A, Cmd.HF_SNIFF_B, Cmd.HF_SNIFF_FELICA -> if (p.status == Cmd.NOT_IMPLEMENTED && _state.value == DeviceState.SNIFFING) {
+                _state.value = DeviceState.READY
+                val type = when (p.command) { Cmd.HF_SNIFF_A -> "type A"; Cmd.HF_SNIFF_B -> "type B"; else -> "FeliCa" }
+                finish("This firmware has no sniffer for $type. Choose another type in Settings")
+            } else if (single && fetching == null && (_state.value == DeviceState.SNIFFING || _state.value == DeviceState.STOPPING)) {
                 val stopped = _state.value == DeviceState.STOPPING
                 _state.value = DeviceState.STOPPING
                 fetching = scope.launch { fetch(stopped) }
@@ -178,8 +186,11 @@ class SnifferClient(private val transport: Transport, private val scope: Corouti
             Cmd.DEBUG_PRINT -> if (p.data.size > 2) listener?.message(plain(p.data.copyOfRange(2, p.data.size).decodeToString()))
             Cmd.HF_SNIFF_AB -> if (_state.value == DeviceState.SNIFFING || _state.value == DeviceState.STOPPING) {
                 _state.value = DeviceState.READY
+                // a firmware without the combined sniffer still has those for one type: from now on those
+                if (p.status == Cmd.NOT_IMPLEMENTED && capabilities?.types.orEmpty().isNotEmpty()) combined = false
                 finish(
                     when {
+                        p.status == Cmd.NOT_IMPLEMENTED && !combined -> "This firmware has no combined sniffer. ProxView listens to one type at a time now, choose it in Settings"
                         p.status == Cmd.NOT_IMPLEMENTED -> "This firmware does not have the combined sniffer"
                         p.status != Cmd.SUCCESS -> "The sniffer stopped with error ${p.status}"
                         !live -> "This firmware does not send live frames over ${transport.device.kind.label}"

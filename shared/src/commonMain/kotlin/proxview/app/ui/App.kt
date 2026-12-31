@@ -1,8 +1,5 @@
 package proxview.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,32 +11,36 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import proxview.app.AppState
 import proxview.app.Tab
 import proxview.core.device.DeviceState
@@ -47,32 +48,40 @@ import proxview.core.trace.CardType
 
 @Composable
 fun App(state: AppState, dark: Boolean = isSystemInDarkTheme()) {
+    var saving by remember { mutableStateOf(false) }
     ProxViewTheme(dark) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
                 CompositionLocalProvider(LocalLow provides (maxHeight < 480.dp)) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (state.client == null && state.title.isEmpty() && state.tab != Tab.FILES && state.tab != Tab.LOG) {
-                            Tabs(state)
-                            ConnectScreen(state)
-                        } else {
-                            StatusBar(state)
-                            Tabs(state)
-                            Box(Modifier.weight(1f)) {
-                                when (state.tab) {
-                                    Tab.FRAMES -> FramesScreen(state)
-                                    Tab.CARDS -> CardsScreen(state)
-                                    Tab.APDUS -> ApdusScreen(state)
-                                    Tab.TIMELINE -> TimelineScreen(state)
-                                    Tab.FILES -> FilesScreen(state)
-                                    Tab.LOG -> LogScreen(state)
-                                }
+                    // nothing open and no device: the links and the last captures, whatever view was chosen
+                    val home = state.client == null && state.title.isEmpty() && state.tab.view
+                    val saveAs = { saving = true }
+                    if (maxWidth >= MENU_BESIDE) {
+                        Row(Modifier.fillMaxSize()) {
+                            MenuContent(state, home, saveAs)
+                            VerticalDivider()
+                            Column(Modifier.weight(1f)) { Content(state, home) }
+                        }
+                    } else {
+                        val drawer = rememberDrawerState(DrawerValue.Closed)
+                        val scope = rememberCoroutineScope()
+                        // Back closes an open menu, it does not leave the app
+                        @OptIn(ExperimentalComposeUiApi::class)
+                        BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+                        ModalNavigationDrawer(
+                            drawerContent = { ModalDrawerSheet { MenuContent(state, home, saveAs) { scope.launch { drawer.close() } } } },
+                            drawerState = drawer,
+                        ) {
+                            Column(Modifier.fillMaxSize()) {
+                                TopBar(if (home) "ProxView" else state.tab.label) { scope.launch { drawer.open() } }
+                                Content(state, home)
                             }
                         }
                     }
                 }
             }
         }
+        if (saving) SaveSessionDialog(state) { saving = false }
         state.error?.let { text ->
             AlertDialog(
                 onDismissRequest = { state.error = null },
@@ -84,46 +93,44 @@ fun App(state: AppState, dark: Boolean = isSystemInDarkTheme()) {
     }
 }
 
+/** The status and the part that was chosen in the menu, or the start screen while there is nothing to show */
 @Composable
-private fun Tabs(state: AppState) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-        for (t in Tab.entries) {
-            val on = state.tab == t
-            val place = remember { BringIntoViewRequester() }
-            LaunchedEffect(on) { if (on) place.bringIntoView() }
-            Column(
-                Modifier.bringIntoViewRequester(place).semantics { selected = on }.clickable(role = Role.Tab) { state.tab = t }.padding(horizontal = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    t.label,
-                    Modifier.padding(vertical = if (LocalLow.current) 7.dp else 12.dp),
-                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
-                )
-                Box(Modifier.height(2.dp).width(36.dp).background(if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.background))
-            }
+private fun ColumnScope.Content(state: AppState, home: Boolean) {
+    if (home) {
+        ConnectScreen(state, recent = true)
+        return
+    }
+    if (state.client != null || state.title.isNotEmpty()) StatusBar(state)
+    if (state.tab.view) ViewTabs(state)
+    Box(Modifier.weight(1f)) {
+        when (state.tab) {
+            Tab.FRAMES -> FramesScreen(state)
+            Tab.CARDS -> CardsScreen(state)
+            Tab.APDUS -> ApdusScreen(state)
+            Tab.TIMELINE -> TimelineScreen(state)
+            Tab.FILES -> FilesScreen(state)
+            Tab.LOG -> LogScreen(state)
+            // connected: the status above has the device and Disconnect
+            Tab.CONNECTION -> if (state.client == null) ConnectScreen(state) else Connected(state)
+            Tab.SETTINGS -> SettingsScreen(state)
         }
     }
-    HorizontalDivider()
 }
 
 @Composable
-private fun TypeChoice(state: AppState) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (t in state.types) FilterChip(state.type == t, { state.chooseType(t) }, { Text(if (t == CardType.F) t.short else t.title) })
+private fun Connected(state: AppState) {
+    Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Text("Connected to ${state.device?.name} over ${state.device?.kind?.label}.")
+        Text("Disconnect first to use another Proxmark or another link.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun MoreActions(state: AppState, between: @Composable () -> Unit = {}) {
     if (state.sniffing) return
-    if (state.deviceState == DeviceState.READY) if (state.single) TypeChoice(state) else CheckRow("FeliCa as well", state.felica, state::chooseFelica)
+    // the card types are in Settings
     between()
-    if (state.title.isNotEmpty()) {
-        TextButton(onClick = { state.cutNow() }) { Text("Cut") }
-        SaveSession(state)
-    }
+    if (state.title.isNotEmpty()) TextButton(onClick = { state.cutNow() }) { Text("Cut") }
 }
 
 @Composable
@@ -133,7 +140,7 @@ private fun StatusBar(state: AppState) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val text = when (state.deviceState) {
                 DeviceState.CONNECTING -> "Connecting to ${state.device?.name}"
-                DeviceState.READY -> "${state.device?.name} is ready"
+                DeviceState.READY -> "${state.device?.name} is ready" + if (state.single) ", ${state.type.title}" else ""
                 DeviceState.SNIFFING -> if (state.single) "Capturing ${state.type.title}" else "Capturing"
                 DeviceState.STOPPING -> "Getting the last frames"
                 DeviceState.CLOSED -> if (state.title.isEmpty()) "Not connected" else state.title

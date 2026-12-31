@@ -27,13 +27,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import proxview.app.AppState
+import proxview.app.Tab
+import androidx.compose.material3.TextButton
 import proxview.app.links.WifiProvider
 import proxview.core.transport.DeviceRef
 import proxview.core.transport.LinkKind
 import proxview.core.transport.LinkProvider
 
+/** `recent`: the start screen, with the last captures under the links */
 @Composable
-fun ConnectScreen(state: AppState) {
+fun ConnectScreen(state: AppState, recent: Boolean = false) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -61,12 +64,7 @@ fun ConnectScreen(state: AppState) {
                 }
             }
         }
-        Card(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Recording", fontWeight = FontWeight.SemiBold)
-                RecordingOptions(state)
-            }
-        }
+        if (recent) RecentCaptures(state)
         Text(
             "Close the Proxmark client first, only one program can be connected.",
             style = MaterialTheme.typography.bodySmall,
@@ -131,3 +129,23 @@ private fun SearchPart(state: AppState, provider: LinkProvider, automatic: Boole
         }
     }
 }
+
+/** The newest captures, a tap opens one */
+@Composable
+private fun RecentCaptures(state: AppState) {
+    Card(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 16.dp)) {
+            Text("Recent captures", Modifier.padding(horizontal = 16.dp), fontWeight = FontWeight.SemiBold)
+            if (state.files.isEmpty()) Text("None yet. Connect, then Start.", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall)
+            for (f in state.files.take(RECENT)) {
+                Column(Modifier.fillMaxWidth().clickable { state.open(f.name) }.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(f.name, fontWeight = FontWeight.Medium)
+                    Text("${(f.size + 1023) / 1024} kB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (state.files.size > RECENT) TextButton(onClick = { state.tab = Tab.FILES }, Modifier.padding(horizontal = 8.dp)) { Text("All ${state.files.size} captures") }
+        }
+    }
+}
+
+private const val RECENT = 5

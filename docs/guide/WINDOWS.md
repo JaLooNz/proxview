@@ -141,9 +141,9 @@ Click Share
 
 ![Click Share](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/windows-tap-share.png)
 
-Click Save session
+File, Save as…
 
-![Click Save session](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/windows-tap-save-session.png)
+![File, Save as…](https://raw.githubusercontent.com/JaLooNz/proxview/screenshots/windows-tap-save-session.png)
 
 Log
 
