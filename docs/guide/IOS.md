@@ -4,7 +4,7 @@ The pictures come from the tests of the app: the real screens, with a made-up ca
 
 ## Install
 
-From [Releases](https://github.com/JaLooNz/proxview/releases), or from a [build](https://github.com/JaLooNz/proxview/actions) while you are signed in to GitHub: `ProxView-ios-unsigned.ipa`. It has no signature. A tool like AltStore or Sideloadly signs it with your Apple ID, with a free one for 7 days. Or build it with Xcode, see [BUILDING](../BUILDING.md). iOS 15 or later.
+The builds on GitHub make no iOS app for now. Build it with Xcode on a Mac, see [BUILDING](../BUILDING.md). iOS 15 or later.
 
 ## Connect
 
